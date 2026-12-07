@@ -304,7 +304,7 @@ static func get_difficulty_name(id: String = difficulty) -> String:
 static func get_difficulty_multipliers() -> Dictionary:
 	match difficulty:
 		"easy":
-			return {"hp": 0.90, "damage": 0.85, "spawn": 1.0}
+			return {"hp": 0.90, "damage": 0.85, "spawn": 1.08}
 		"hard":
 			return {"hp": 1.25, "damage": 1.20, "spawn": 0.85}
 	return {"hp": 1.0, "damage": 1.0, "spawn": 1.0}
@@ -391,13 +391,13 @@ static func get_upgrade_cost(id: String) -> int:
 	var level := get_upgrade_level(id)
 	match id:
 		"max_hp":
-			return 40 + level * 35
+			return mini(300, 40 + level * 35)
 		"start_damage":
-			return 50 + level * 40
+			return mini(360, 50 + level * 40)
 		"start_speed":
-			return 35 + level * 30
+			return mini(260, 35 + level * 30)
 		"start_magnet":
-			return 30 + level * 25
+			return mini(220, 30 + level * 25)
 	return 999999
 
 

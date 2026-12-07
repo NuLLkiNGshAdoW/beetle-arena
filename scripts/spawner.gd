@@ -83,8 +83,7 @@ func _process(delta: float) -> void:
 
 		var active_count := get_tree().get_nodes_in_group("enemies").size()
 		if active_count < max_active_enemies:
-			var batch_size := 1 + int(floor(minutes / 1.8))
-			batch_size = mini(batch_size, 4)
+			var batch_size := Balance.get_spawn_batch(minutes)
 			for _i in range(batch_size):
 				if get_tree().get_nodes_in_group("enemies").size() >= max_active_enemies:
 					break
