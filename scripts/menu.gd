@@ -24,6 +24,8 @@ var _quality_buttons: Dictionary = {}
 var _profiles_panel: Control
 var _profiles_label: Label
 var _profile_buttons: Dictionary = {}
+var _reset_profile_buttons: Dictionary = {}
+var _reset_pending_slot := 0
 var _language_label: Label
 var _language_buttons: Dictionary = {}
 
@@ -229,6 +231,10 @@ func _build_profiles() -> void:
 		button.pressed.connect(_select_profile.bind(slot_number))
 		box.add_child(button)
 		_profile_buttons[slot_number] = button
+		var reset_button := _make_button("Сбросить слот", Vector2(520, 64), 26)
+		reset_button.pressed.connect(_request_profile_reset.bind(slot_number))
+		box.add_child(reset_button)
+		_reset_profile_buttons[slot_number] = reset_button
 
 	var back := _make_button(Localization.text("back", SaveData.language), Vector2(400, 90), 36)
 	back.pressed.connect(_show_main)
@@ -342,9 +348,25 @@ func _refresh_profiles() -> void:
 		var active := "  — Активный" if SaveData.language == "ru" else "  — Active"
 		button.text = "%s %d%s" % [slot_text, slot_number, active if slot_number == SaveData.active_slot else ""]
 		button.disabled = slot_number == SaveData.active_slot
+		var reset_button: Button = _reset_profile_buttons[slot_number]
+		reset_button.text = "Сбросить слот"
+		reset_button.disabled = false
+
+
+func _request_profile_reset(slot: int) -> void:
+	if _reset_pending_slot == slot:
+		_reset_pending_slot = 0
+		SaveData.reset_slot(slot)
+		_refresh_profiles()
+		Sfx.play("gameover")
+		return
+	_reset_pending_slot = slot
+	var reset_button: Button = _reset_profile_buttons[slot]
+	reset_button.text = "Нажми ещё раз для сброса"
 
 
 func _select_profile(slot: int) -> void:
+	_reset_pending_slot = 0
 	SaveData.set_active_slot(slot)
 	_refresh_profiles()
 

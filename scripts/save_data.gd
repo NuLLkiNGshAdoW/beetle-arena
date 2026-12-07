@@ -102,9 +102,18 @@ static func load_slot(slot: int) -> void:
 
 static func reset_slot(slot: int) -> void:
 	var target := maxi(1, mini(3, slot))
+	var target_path := _slot_path(target)
+	if FileAccess.file_exists(target_path):
+		var source := FileAccess.open(target_path, FileAccess.READ)
+		if source != null:
+			var backup := FileAccess.open(_slot_backup_path(target), FileAccess.WRITE)
+			if backup != null:
+				backup.store_buffer(source.get_buffer(source.get_length()))
+				backup.close()
+			source.close()
 	var cfg := ConfigFile.new()
 	cfg.set_value("profile", "active_slot", active_slot)
-	cfg.save(_slot_path(target))
+	cfg.save(target_path)
 	if target == active_slot:
 		reset_runtime_values()
 		save()
