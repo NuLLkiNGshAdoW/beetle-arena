@@ -35,6 +35,13 @@ var synergy_heavy_lance := false
 var synergy_vital_aegis := false
 var synergy_star_crit := false
 
+const OVERLOAD_FIRE_SCALE := 0.55
+const OVERLOAD_SHIELD_CAPACITY := 35
+
+var overload_fire_timer: float = 0.0
+var overload_shield_timer: float = 0.0
+var _overload_shield_hp := 0
+
 var _fire_timer: float = 0.0
 var _invuln_timer: float = 0.0
 var _shape: CollisionShape2D
@@ -94,6 +101,16 @@ func shake_camera(amount: float) -> void:
 	if camera != null and camera.has_method("shake"):
 		camera.shake(amount)
 
+func apply_overload_buff(buff_type: String, duration: float) -> void:
+	var safe_duration := maxf(0.5, duration)
+	match buff_type:
+		"fire_boost":
+			overload_fire_timer = maxf(overload_fire_timer, safe_duration)
+		"shield":
+			overload_shield_timer = maxf(overload_shield_timer, safe_duration)
+			_overload_shield_hp = OVERLOAD_SHIELD_CAPACITY
+	queue_redraw()
+
 func apply_upgrade(id: String) -> void:
 	match id:
 		"fire_rate":
@@ -127,6 +144,13 @@ func apply_upgrade(id: String) -> void:
 func _physics_process(delta: float) -> void:
 	if _invuln_timer > 0.0:
 		_invuln_timer = maxf(0.0, _invuln_timer - delta)
+
+	if overload_fire_timer > 0.0:
+		overload_fire_timer = maxf(0.0, overload_fire_timer - delta)
+	if overload_shield_timer > 0.0:
+		overload_shield_timer = maxf(0.0, overload_shield_timer - delta)
+		if overload_shield_timer <= 0.0:
+			_overload_shield_hp = 0
 
 	if regen > 0:
 		_regen_timer -= delta
@@ -174,6 +198,8 @@ func _physics_process(delta: float) -> void:
 			rotation = aim_dir.angle() + PI * 0.5
 		if _fire_timer <= 0.0:
 			_fire_timer = fire_interval
+			if overload_fire_timer > 0.0:
+				_fire_timer *= OVERLOAD_FIRE_SCALE
 			shoot_requested.emit(global_position + aim_dir * (radius + 6.0), aim_dir)
 	elif input_vec != Vector2.ZERO:
 		rotation = input_vec.angle() + PI * 0.5
@@ -206,6 +232,10 @@ func take_damage(amount: int) -> void:
 	if _invuln_timer > 0.0 or amount <= 0 or hp <= 0:
 		return
 	var remaining := amount
+	if _overload_shield_hp > 0:
+		var overload_absorbed := mini(_overload_shield_hp, remaining)
+		_overload_shield_hp -= overload_absorbed
+		remaining -= overload_absorbed
 	if _shield_hp > 0:
 		var absorbed := mini(_shield_hp, remaining)
 		_shield_hp -= absorbed
@@ -227,6 +257,10 @@ func _draw() -> void:
 	draw_line(Vector2.ZERO, Vector2(0.0, -radius - 6.0), Color(1.0, 0.95, 0.6, 0.95), 3.5)
 	if _shield_hp > 0:
 		draw_arc(Vector2.ZERO, radius + 10.0, 0.0, TAU, 32, Color(0.45, 0.78, 1.0, 0.75), 4.0)
+	if _overload_shield_hp > 0:
+		draw_arc(Vector2.ZERO, radius + 15.0, 0.0, TAU, 32, Color(0.55, 0.98, 1.0, 0.9), 4.5)
+	if overload_fire_timer > 0.0:
+		draw_arc(Vector2.ZERO, radius + 4.0, 0.0, TAU, 32, Color(1.0, 0.62, 0.18, 0.55), 3.0)
 	for i in orbitals:
 		var angle := _orbital_angle + TAU * float(i) / float(orbitals)
 		var pos := Vector2.from_angle(angle) * 76.0

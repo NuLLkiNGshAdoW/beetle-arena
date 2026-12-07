@@ -7,10 +7,11 @@
 $godot = "путь\к\Godot_v4.7.2-stable_win64_console.exe"
 & $godot --headless --path . --script res://tests/test_save.gd
 & $godot --headless --path . --script res://tests/test_bullets.gd
+& $godot --headless --path . --script res://tests/test_overload.gd
 ```
 
-Успешный прогон заканчивается строкой `ALL_SAVE_TESTS_OK` или
-`ALL_BULLET_TESTS_OK`.
+Успешный прогон заканчивается строкой `ALL_SAVE_TESTS_OK`,
+`ALL_BULLET_TESTS_OK` или `ALL_OVERLOAD_TESTS_OK`.
 
 ## Что проверяется
 
@@ -26,6 +27,12 @@ $godot = "путь\к\Godot_v4.7.2-stable_win64_console.exe"
   - повторный возврат пули в пул не создаёт дубликатов;
   - осколки «Штормового веера» появляются отложенно;
   - выпущенная пуля не может повторно отправить сигнал `expired`.
+- `test_overload.gd`
+  - компас создаётся и получает игрока с камерой;
+  - зона перегрузки спавнится в пределах арены;
+  - зарядка зоны выдаёт нужный бафф и удаляет зону;
+  - щит перегрузки поглощает урон;
+  - полоса босса видна сразу после спавна.
 
 > `test_save.gd` удаляет и перезаписывает файлы в `user://` (каталог
 > `%APPDATA%\Godot\app_userdata\Beetle Arena`). Перед запуском сделай копию,

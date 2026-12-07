@@ -94,3 +94,18 @@ func _draw() -> void:
 	var ratio := clampf(_charge_progress / maxf(0.1, charge_required), 0.0, 1.0)
 	if ratio > 0.0:
 		draw_arc(Vector2.ZERO, radius - 6.0, -PI * 0.5, -PI * 0.5 + TAU * ratio, 36, accent, 5.0)
+
+	var icon_color := Color(accent.r, accent.g, accent.b, 0.9)
+	if buff_type == "shield":
+		draw_arc(Vector2.ZERO, 22.0, -PI * 0.75, PI * 0.75, 24, icon_color, 4.0)
+		draw_line(Vector2(0.0, -15.0), Vector2(0.0, 15.0), icon_color, 3.0)
+	else:
+		var bolt := PackedVector2Array([
+			Vector2(-3.0, -24.0),
+			Vector2(9.0, -5.0),
+			Vector2(1.0, -5.0),
+			Vector2(6.0, 22.0),
+			Vector2(-10.0, 2.0),
+			Vector2(-2.0, 2.0),
+		])
+		draw_colored_polygon(bolt, icon_color)

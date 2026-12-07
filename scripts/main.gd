@@ -16,6 +16,8 @@ const SaveData = preload("res://scripts/save_data.gd")
 const ComboTracker = preload("res://scripts/combo_tracker.gd")
 const Localization = preload("res://scripts/localization.gd")
 const Balance = preload("res://scripts/balance.gd")
+const OverloadZone = preload("res://scripts/overload_zone.gd")
+const TargetCompass = preload("res://scripts/target_compass.gd")
 
 const MENU_SCENE := "res://menu.tscn"
 
@@ -43,6 +45,8 @@ var combo_tracker
 var _bullet_pool: Array[Node] = []
 var bullet_pool_limit := 128
 var _time_achievement_checked := false
+var overload_timer := 0.0
+var target_compass
 
 
 func _ready() -> void:
@@ -91,6 +95,15 @@ func _ready() -> void:
 	joystick = Joystick.new()
 	touch_layer.add_child(joystick)
 
+	var compass_layer := CanvasLayer.new()
+	compass_layer.name = "CompassLayer"
+	compass_layer.layer = 2
+	add_child(compass_layer)
+	target_compass = TargetCompass.new()
+	target_compass.name = "TargetCompass"
+	compass_layer.add_child(target_compass)
+	target_compass.setup(player, player.camera)
+
 	hud = Hud.new()
 	hud.name = "Hud"
 	add_child(hud)
@@ -103,6 +116,7 @@ func _ready() -> void:
 	hud.update_hp(player.hp, player.max_hp)
 	hud.update_xp(xp, xp_needed)
 	hud.update_score_and_time(score, 0.0)
+	overload_timer = 12.0
 
 	combo_tracker = ComboTracker.new()
 	combo_tracker.name = "ComboTracker"
@@ -126,6 +140,8 @@ func _process(delta: float) -> void:
 		arena.set_elapsed(time_alive)
 	player.set_joystick_direction(joystick.get_direction())
 	hud.update_score_and_time(score, time_alive)
+	_update_overload_zones(delta)
+	_update_overload_hud()
 	_check_time_achievement()
 	SaveData.tick()
 
@@ -315,6 +331,76 @@ func _on_hazard_spawn_requested(player_pos: Vector2, minutes: float) -> void:
 	)
 
 
+func _update_overload_zones(delta: float) -> void:
+	overload_timer -= delta
+	if overload_timer > 0.0:
+		return
+	var zone_limit := 1
+	if SaveData.quality == "high":
+		zone_limit = 2
+	if get_tree().get_nodes_in_group("overload_zones").size() >= zone_limit:
+		overload_timer = 4.0
+		return
+	_spawn_overload_zone()
+	overload_timer = randf_range(22.0, 30.0)
+	if SaveData.quality == "low":
+		overload_timer += 6.0
+
+
+func _spawn_overload_zone() -> void:
+	var zone := OverloadZone.new()
+	zone.name = "OverloadZone"
+	zone.add_to_group("overload_zones")
+	add_child(zone)
+	var zone_radius := 78.0
+	var found_spot := false
+	for _attempt in range(12):
+		zone.setup_random_position(player.global_position, zone_radius)
+		if _overload_spot_is_clear(zone.global_position, zone_radius):
+			found_spot = true
+			break
+	if not found_spot:
+		zone.global_position = Vector2(320.0, 320.0)
+	zone.zone_charged.connect(_on_overload_zone_charged)
+
+
+func _overload_spot_is_clear(pos: Vector2, zone_radius: float) -> bool:
+	if arena != null:
+		for item in arena.obstacles:
+			var obstacle_pos: Vector2 = item["pos"]
+			var obstacle_radius: float = item["radius"]
+			if pos.distance_to(obstacle_pos) < zone_radius + obstacle_radius + 16.0:
+				return false
+	for hazard in get_tree().get_nodes_in_group("hazard_zones"):
+		if hazard is Node2D and is_instance_valid(hazard):
+			if pos.distance_to((hazard as Node2D).global_position) < zone_radius + 120.0:
+				return false
+	return true
+
+
+func _on_overload_zone_charged(buff_type: String, duration: float, center_pos: Vector2) -> void:
+	if player == null or not is_instance_valid(player):
+		return
+	player.apply_overload_buff(buff_type, duration)
+	var buff_name := Localization.text(
+		"overload_shield" if buff_type == "shield" else "overload_fire",
+		SaveData.language
+	)
+	if hud != null:
+		hud.show_toast("%s: %s" % [Localization.text("overload", SaveData.language), buff_name])
+	Sfx.play("levelup")
+	var color := Color(0.55, 0.98, 1.0) if buff_type == "shield" else Color(1.0, 0.62, 0.18)
+	Fx.burst(center_pos, color, 22, 260.0, 6.0, 0.55)
+	player.shake_camera(4.5)
+	Fx.vibrate(40)
+
+
+func _update_overload_hud() -> void:
+	if hud == null or player == null or not is_instance_valid(player):
+		return
+	hud.update_overload_status(player.overload_fire_timer, player.overload_shield_timer)
+
+
 func _on_acid_shot_requested(origin: Vector2, direction: Vector2, damage: int, is_boss: bool) -> void:
 	var active_projectiles := get_tree().get_nodes_in_group("enemy_projectiles").size()
 	var projectile_limit := 24
@@ -334,6 +420,12 @@ func _on_boss_spawned(boss: Node) -> void:
 	if boss != null and boss.has_method("get"):
 		boss.damaged.connect(_on_boss_damaged.bind(boss))
 		boss.boss_defeated.connect(_on_boss_defeated)
+		if hud != null:
+			hud.show_boss_bar(
+				Localization.text("boss", SaveData.language),
+				int(boss.hp),
+				int(boss.max_hp)
+			)
 
 
 func _on_boss_defeated(pos: Vector2, _xp: int) -> void:
@@ -472,4 +564,5 @@ func get_runtime_counts() -> Dictionary:
 		"bullets": bullets_root.get_child_count() if bullets_root != null else 0,
 		"gems": gems_root.get_child_count() if gems_root != null else 0,
 		"particles": get_tree().get_nodes_in_group("effects").size(),
+		"overload_zones": get_tree().get_nodes_in_group("overload_zones").size(),
 	}

@@ -14,6 +14,7 @@ var _xp_bar: ProgressBar
 var _score_label: Label
 var _timer_label: Label
 var _combo_label: Label
+var _overload_label: Label
 var _boss_panel: PanelContainer
 var _boss_name_label: Label
 var _boss_hp_bar: ProgressBar
@@ -111,6 +112,12 @@ func _build_ui() -> void:
 	_combo_label.text = ""
 	_combo_label.visible = false
 	top_vbox.add_child(_combo_label)
+
+	_overload_label = Label.new()
+	_overload_label.text = ""
+	_overload_label.visible = false
+	_overload_label.add_theme_color_override("font_color", Color(1.0, 0.78, 0.35))
+	top_vbox.add_child(_overload_label)
 
 	_boss_panel = PanelContainer.new()
 	_boss_panel.visible = false
@@ -265,6 +272,21 @@ func update_combo(count: int, multiplier: float, timer_ratio: float) -> void:
 		Localization.text("score", SaveData.language),
 		multiplier,
 		timer_percent,
+	]
+
+func update_overload_status(fire_time: float, shield_time: float) -> void:
+	var parts: Array[String] = []
+	if fire_time > 0.0:
+		parts.append("%s %.1f" % [Localization.text("overload_fire", SaveData.language), fire_time])
+	if shield_time > 0.0:
+		parts.append("%s %.1f" % [Localization.text("overload_shield", SaveData.language), shield_time])
+	if parts.is_empty():
+		_overload_label.visible = false
+		return
+	_overload_label.visible = true
+	_overload_label.text = "%s: %s" % [
+		Localization.text("overload", SaveData.language),
+		"  •  ".join(parts),
 	]
 
 func show_boss_bar(boss_name: String, current_hp: int, max_hp: int) -> void:
