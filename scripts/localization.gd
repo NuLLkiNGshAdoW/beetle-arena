@@ -50,6 +50,9 @@ const DICTIONARY := {
 		"locked": "Не получено",
 		"maximum": "Максимум",
 		"buy": "Купить",
+		"daily_challenge": "Ежедневное испытание",
+		"daily_target": "Уничтожить 30 жуков",
+		"completed": "Выполнено",
 	},
 	"en": {
 		"play": "PLAY",
@@ -100,6 +103,9 @@ const DICTIONARY := {
 		"locked": "Locked",
 		"maximum": "Maximum",
 		"buy": "Buy",
+		"daily_challenge": "Daily challenge",
+		"daily_target": "Defeat 30 beetles",
+		"completed": "Completed",
 	},
 }
 

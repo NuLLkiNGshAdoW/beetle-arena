@@ -185,6 +185,8 @@ func _on_bullet_enemy_hit(enemy: Node, damage: int, _hit_pos: Vector2, _bounces_
 func _on_enemy_killed(pos: Vector2, xp_value: int) -> void:
 	kills += 1
 	combo_tracker.register_kill()
+	if SaveData.register_challenge_kill():
+		Sfx.play("levelup")
 	var combo_multiplier: float = float(combo_tracker.get_score_multiplier())
 	score += int(round(float(xp_value * 10) * combo_multiplier))
 	_earned_coins += Balance.get_enemy_coin_reward(xp_value)

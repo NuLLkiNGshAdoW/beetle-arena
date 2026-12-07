@@ -28,6 +28,7 @@ var _reset_profile_buttons: Dictionary = {}
 var _reset_pending_slot := 0
 var _language_label: Label
 var _language_buttons: Dictionary = {}
+var _challenge_label: Label
 
 
 func _ready() -> void:
@@ -60,6 +61,10 @@ func _build_menu() -> void:
 	var subtitle := _make_label(Localization.text("subtitle", SaveData.language), 30)
 	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	main_box.add_child(subtitle)
+
+	_challenge_label = _make_label("", 28)
+	_challenge_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	main_box.add_child(_challenge_label)
 
 	var play := _make_button(Localization.text("play", SaveData.language), Vector2(480, 130), 54)
 	play.pressed.connect(_on_play)
@@ -279,6 +284,7 @@ func _show_main() -> void:
 	_shop_panel.visible = false
 	_achievements_panel.visible = false
 	_profiles_panel.visible = false
+	_refresh_challenge()
 
 
 func _show_records() -> void:
@@ -336,6 +342,23 @@ func _show_profiles() -> void:
 	_shop_panel.visible = false
 	_achievements_panel.visible = false
 	_profiles_panel.visible = true
+
+
+func _refresh_challenge() -> void:
+	var challenge := SaveData.get_daily_challenge()
+	var title := Localization.text("daily_challenge", SaveData.language)
+	var completed_text := Localization.text("completed", SaveData.language)
+	var target_text := Localization.text("daily_target", SaveData.language)
+	if bool(challenge["completed"]):
+		_challenge_label.text = "%s\n%s — %s" % [title, target_text, completed_text]
+	else:
+		_challenge_label.text = "%s\n%s: %d/30  •  %d %s" % [
+			title,
+			target_text,
+			int(challenge["progress"]),
+			int(challenge["reward"]),
+			Localization.text("coins", SaveData.language),
+		]
 
 
 func _refresh_profiles() -> void:

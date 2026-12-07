@@ -31,6 +31,9 @@ static var achievements := {
 	"first_purchase": false,
 	"collector": false,
 }
+static var challenge_date := 0
+static var challenge_progress := 0
+static var challenge_completed := false
 
 const ACHIEVEMENT_REWARD := {
 	"survive_5m": 100,
@@ -74,6 +77,9 @@ static func reset_runtime_values() -> void:
 		upgrade_levels[id] = 0
 	for id in achievements.keys():
 		achievements[id] = false
+	challenge_date = 0
+	challenge_progress = 0
+	challenge_completed = false
 
 
 static func load_slot(slot: int) -> void:
@@ -98,6 +104,12 @@ static func load_slot(slot: int) -> void:
 	if saved_achievements is Dictionary:
 		for id in achievements.keys():
 			achievements[id] = bool(saved_achievements.get(id, false))
+	challenge_date = int(cfg.get_value("challenge", "date", 0))
+	challenge_progress = maxi(0, int(cfg.get_value("challenge", "progress", 0)))
+	challenge_completed = bool(cfg.get_value("challenge", "completed", false))
+	challenge_date = int(cfg.get_value("challenge", "date", 0))
+	challenge_progress = maxi(0, int(cfg.get_value("challenge", "progress", 0)))
+	challenge_completed = bool(cfg.get_value("challenge", "completed", false))
 
 
 static func reset_slot(slot: int) -> void:
@@ -181,6 +193,9 @@ static func save() -> void:
 	cfg.set_value("meta", "upgrades", upgrade_levels)
 	cfg.set_value("meta", "coins_earned", coins_earned)
 	cfg.set_value("meta", "achievements", achievements)
+	cfg.set_value("challenge", "date", challenge_date)
+	cfg.set_value("challenge", "progress", challenge_progress)
+	cfg.set_value("challenge", "completed", challenge_completed)
 	if cfg.save(_slot_path(active_slot)) == OK:
 		_create_backup()
 
@@ -236,6 +251,45 @@ static func record_run(time: float, kills: int, level: int) -> Dictionary:
 
 static func fmt_time(time: float) -> String:
 	return "%02d:%02d" % [floori(time / 60.0), int(time) % 60]
+
+
+static func get_daily_seed() -> int:
+	var dt := Time.get_date_dict_from_system()
+	return int(dt.get("year", 2026)) * 10000 + int(dt.get("month", 1)) * 100 + int(dt.get("day", 1))
+
+
+static func get_daily_challenge() -> Dictionary:
+	ensure()
+	var today := get_daily_seed()
+	if challenge_date != today:
+		challenge_date = today
+		challenge_progress = 0
+		challenge_completed = false
+		save()
+	return {
+		"date": today,
+		"target": 30,
+		"reward": 75,
+		"progress": mini(challenge_progress, 30),
+		"completed": challenge_completed,
+	}
+
+
+static func register_challenge_kill() -> bool:
+	ensure()
+	var challenge := get_daily_challenge()
+	if bool(challenge["completed"]):
+		return false
+	challenge_progress += 1
+	if challenge_progress >= int(challenge["target"]):
+		challenge_progress = int(challenge["target"])
+		challenge_completed = true
+		coins += int(challenge["reward"])
+		coins_earned += int(challenge["reward"])
+		save()
+		return true
+	save()
+	return false
 
 
 static func get_difficulty_name(id: String = difficulty) -> String:
