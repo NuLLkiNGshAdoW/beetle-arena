@@ -55,6 +55,7 @@ func _process(delta: float) -> void:
 	duration -= delta
 	if duration <= 0.0:
 		hazard_expired.emit(global_position)
+		remove_from_group("hazard_zones")
 		queue_free()
 		return
 

@@ -41,6 +41,7 @@ static func burst(pos: Vector2, color: Color, amount: int = 12, speed: float = 2
 	p.scale_amount_max = size
 	p.color = color
 	p.z_index = 20
+	p.add_to_group("effects")
 	var c := Curve.new()
 	c.add_point(Vector2(0.0, 1.0))
 	c.add_point(Vector2(1.0, 0.0))
@@ -65,6 +66,7 @@ static func damage_number(pos: Vector2, text: String, color: Color = Color.WHITE
 	l.add_theme_constant_override("outline_size", 5)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	l.z_index = 50
+	l.add_to_group("effects")
 	root.add_child(l)
 	l.global_position = pos + Vector2(randf_range(-14.0, 14.0) - 10.0, -24.0)
 	var end_y := l.position.y - 46.0

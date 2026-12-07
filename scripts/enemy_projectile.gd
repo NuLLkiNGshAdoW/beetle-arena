@@ -56,6 +56,7 @@ func _process(delta: float) -> void:
 	lifetime -= delta
 	if lifetime <= 0.0:
 		expired.emit(self)
+		remove_from_group("enemy_projectiles")
 		queue_free()
 		return
 
@@ -65,6 +66,7 @@ func _process(delta: float) -> void:
 	var half := float(ARENA_SCRIPT.HALF)
 	if absf(global_position.x) > half + 40.0 or absf(global_position.y) > half + 40.0:
 		expired.emit(self)
+		remove_from_group("enemy_projectiles")
 		queue_free()
 		return
 

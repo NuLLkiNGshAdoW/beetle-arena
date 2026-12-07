@@ -226,8 +226,17 @@ func _on_gem_collected(value: int) -> void:
 
 
 func _on_hazard_spawn_requested(player_pos: Vector2, minutes: float) -> void:
+	var active_zones := get_tree().get_nodes_in_group("hazard_zones").size()
+	var zone_limit := 2
+	if SaveData.quality == "high":
+		zone_limit = 4
+	elif SaveData.quality == "low":
+		zone_limit = 1
+	if active_zones >= zone_limit:
+		return
 	var zone := HazardZone.new()
 	zone.name = "HazardZone"
+	zone.add_to_group("hazard_zones")
 	add_child(zone)
 	zone.setup_random_position(
 		player_pos,
@@ -237,7 +246,16 @@ func _on_hazard_spawn_requested(player_pos: Vector2, minutes: float) -> void:
 
 
 func _on_acid_shot_requested(origin: Vector2, direction: Vector2, damage: int, is_boss: bool) -> void:
+	var active_projectiles := get_tree().get_nodes_in_group("enemy_projectiles").size()
+	var projectile_limit := 24
+	if SaveData.quality == "low":
+		projectile_limit = 12
+	elif SaveData.quality == "high":
+		projectile_limit = 40
+	if active_projectiles >= projectile_limit:
+		return
 	var projectile := EnemyProjectile.new()
+	projectile.add_to_group("enemy_projectiles")
 	projectile.configure(origin, direction, 340.0 if not is_boss else 410.0, damage, is_boss)
 	add_child(projectile)
 
@@ -330,3 +348,22 @@ func _on_menu_pressed() -> void:
 	Engine.time_scale = 1.0
 	get_tree().paused = false
 	get_tree().change_scene_to_file(MENU_SCENE)
+
+
+func _notification(what: int) -> void:
+	match what:
+		NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT:
+			if not game_over and not _choosing:
+				Engine.max_fps = 30
+		NOTIFICATION_APPLICATION_RESUMED, NOTIFICATION_APPLICATION_FOCUS_IN:
+			SaveData.apply_quality()
+
+
+func get_runtime_counts() -> Dictionary:
+	return {
+		"enemies": get_tree().get_nodes_in_group("enemies").size(),
+		"bosses": get_tree().get_nodes_in_group("bosses").size(),
+		"bullets": bullets_root.get_child_count() if bullets_root != null else 0,
+		"gems": gems_root.get_child_count() if gems_root != null else 0,
+		"particles": get_tree().get_nodes_in_group("effects").size(),
+	}
