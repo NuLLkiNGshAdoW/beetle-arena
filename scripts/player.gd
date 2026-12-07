@@ -20,6 +20,7 @@ var invuln_duration := 0.8
 var projectiles := 1       # сколько пуль за выстрел (веером)
 var pierce := 0            # сколько врагов пробивает пуля
 var magnet_radius := 110.0 # радиус притягивания кристаллов
+var ricochet := 0
 
 var input_vector := Vector2.ZERO
 var bullet_container: Node
@@ -137,6 +138,7 @@ func _shoot(dir: Vector2) -> void:
 		b.direction = Vector2.from_angle(a)
 		b.damage = bullet_damage
 		b.pierce = pierce
+		b.ricochet = ricochet
 		b.position = global_position + dir * 28.0
 		parent.add_child(b)
 	_fire_cd = fire_interval

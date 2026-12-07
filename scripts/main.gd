@@ -20,6 +20,7 @@ const UPGRADES := [
 	{"id": "multishot", "title": "Веер пуль", "desc": "+1 пуля за выстрел (макс. 3)"},
 	{"id": "pierce", "title": "Пробивание", "desc": "Пули пробивают ещё 1 врага"},
 	{"id": "magnet", "title": "Магнит", "desc": "+40% радиус подбора кристаллов"},
+	{"id": "ricochet", "title": "Рикошет", "desc": "Пули отскакивают к ближайшим врагам"},
 ]
 
 var player
@@ -153,6 +154,8 @@ func _is_available(id: String) -> bool:
 			return player.projectiles < 3
 		"pierce":
 			return player.pierce < 3
+		"ricochet":
+			return player.ricochet < 3
 		"heal":
 			return player.hp < player.max_hp
 	return true
@@ -184,6 +187,8 @@ func _on_upgrade_chosen(id: String) -> void:
 			player.pierce += 1
 		"magnet":
 			player.magnet_radius *= 1.4
+		"ricochet":
+			player.ricochet += 1
 	pending_levelups -= 1
 	hud.hide_levelup()
 	if pending_levelups > 0:

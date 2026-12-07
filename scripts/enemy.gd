@@ -7,7 +7,7 @@ const Sfx = preload("res://scripts/sfx.gd")
 
 signal died(pos: Vector2, xp: int)
 
-enum Kind { NORMAL, FAST, TANK, SPITTER }
+enum Kind { NORMAL, FAST, TANK, SPITTER, ARMORED }
 
 var kind: Kind = Kind.NORMAL
 var target: Node2D
@@ -19,6 +19,7 @@ var contact_damage := 10
 var xp_value := 1
 var base_color := Color("6bbf3a")
 var dead := false
+var armor_reduction := 0.0
 
 var _visual: Node2D
 var _flash := 0.0
@@ -61,6 +62,14 @@ func setup(k: Kind, tgt: Node2D, hp_scale: float) -> void:
 			contact_damage = 5
 			xp_value = 3
 			base_color = Color("e05a8a")
+		Kind.ARMORED:
+			speed = 78.0
+			max_hp = 8
+			radius = 22.0
+			contact_damage = 14
+			xp_value = 4
+			base_color = Color("7396b8")
+			armor_reduction = 0.35
 	max_hp = maxi(1, roundi(max_hp * hp_scale))
 	hp = max_hp
 	speed *= randf_range(0.9, 1.1)
@@ -143,11 +152,12 @@ func _spit(dir: Vector2) -> void:
 func take_damage(amount: int) -> void:
 	if dead:
 		return
-	hp -= amount
+	var final_damage := maxi(1, int(round(float(amount) * (1.0 - armor_reduction))))
+	hp -= final_damage
 	_flash = 1.0
 	_pop = 1.0
 	_visual.queue_redraw()
-	Fx.damage_number(global_position + Vector2(0.0, -radius), str(amount), Color("ffe066"))
+	Fx.damage_number(global_position + Vector2(0.0, -radius), str(final_damage), Color("ffe066"))
 	if hp <= 0:
 		_die()
 	else:
@@ -195,6 +205,9 @@ func _draw_visual() -> void:
 	elif kind == Kind.SPITTER:
 		# Кислотный мешок на спине
 		_visual.draw_circle(Vector2(-radius * 0.3, 0.0), radius * 0.4, Color("ffd1e0").lerp(Color.WHITE, _flash))
+	elif kind == Kind.ARMORED:
+		# Панцирные дуги бронированного жука
+		_visual.draw_arc(Vector2(-radius * 0.15, 0.0), radius * 0.72, -1.2, 1.2, 12, dark, 4.0)
 	# Голова и глаза
 	_visual.draw_circle(Vector2(radius * 0.95, 0.0), radius * 0.5, dark)
 	_visual.draw_circle(Vector2(radius * 1.15, -radius * 0.25), radius * 0.14, Color.WHITE)

@@ -43,11 +43,17 @@ func _pick_kind(minutes: float) -> Enemy.Kind:
 	if minutes >= 0.8:
 		spitter_chance = clampf(0.05 + 0.03 * (minutes - 0.8), 0.05, 0.18)
 	var fast_chance := clampf(0.12 + 0.04 * minutes, 0.12, 0.35)
+	var armored_chance := 0.0
+	if minutes >= 1.5:
+		armored_chance = clampf(0.04 + 0.02 * (minutes - 1.5), 0.04, 0.12)
 
 	var roll := randf()
 	if roll < tank_chance:
 		return Enemy.Kind.TANK
 	roll -= tank_chance
+	if roll < armored_chance:
+		return Enemy.Kind.ARMORED
+	roll -= armored_chance
 	if roll < spitter_chance:
 		return Enemy.Kind.SPITTER
 	roll -= spitter_chance
