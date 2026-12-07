@@ -86,8 +86,27 @@ const SYNERGY_DEFS: Array[Dictionary] = [
 		"id": "synergy_heavy_lance",
 		"title": "СИНЕРГИЯ: Пронзающий разряд",
 		"desc": "Пробивание усиливает урон следующих целей"
+	},
+	{
+		"id": "synergy_vital_aegis",
+		"title": "СИНЕРГИЯ: Живой щит",
+		"desc": "Щит восстанавливается при регенерации"
+	},
+	{
+		"id": "synergy_star_crit",
+		"title": "СИНЕРГИЯ: Звёздный удар",
+		"desc": "Орбитали имеют шанс нанести критический урон"
 	}
 ]
+
+
+func _rarity_for(id: String) -> Dictionary:
+	match id:
+		"shield", "regen", "orbitals", "crit_chance":
+			return {"id": "rare", "title": "Редкое" if SaveData.language == "ru" else "Rare"}
+		"ricochet", "pierce", "multishot":
+			return {"id": "legendary", "title": "Легендарное" if SaveData.language == "ru" else "Legendary"}
+	return {"id": "common", "title": "Обычное" if SaveData.language == "ru" else "Common"}
 
 func get_available_upgrades(state: Dictionary) -> Array[Dictionary]:
 	SaveData.ensure()
@@ -102,6 +121,8 @@ func get_available_upgrades(state: Dictionary) -> Array[Dictionary]:
 	var crit_chance: int = int(state.get("crit_chance", 0))
 	var has_storm_volley: bool = bool(state.get("synergy_storm_volley", false))
 	var has_heavy_lance: bool = bool(state.get("synergy_heavy_lance", false))
+	var has_vital_aegis: bool = bool(state.get("synergy_vital_aegis", false))
+	var has_star_crit: bool = bool(state.get("synergy_star_crit", false))
 
 	var result: Array[Dictionary] = []
 	for item in BASE_DEFS:
@@ -140,6 +161,7 @@ func get_available_upgrades(state: Dictionary) -> Array[Dictionary]:
 			localized["title"] = titles[id][index]
 		if descriptions.has(id):
 			localized["desc"] = descriptions[id][index]
+		localized["rarity"] = _rarity_for(id)
 		if id == "heal" and current_hp >= max_hp:
 			continue
 		if id == "multishot" and multishot >= MAX_MULTISHOT:
@@ -163,6 +185,10 @@ func get_available_upgrades(state: Dictionary) -> Array[Dictionary]:
 
 	if not has_heavy_lance and pierce >= MAX_PIERCE and int(state.get("bullet_damage", 15)) >= 27:
 		result.append(SYNERGY_DEFS[1].duplicate(true))
+	if not has_vital_aegis and shield >= MAX_SHIELD and regen >= MAX_REGEN:
+		result.append(SYNERGY_DEFS[2].duplicate(true))
+	if not has_star_crit and orbitals >= MAX_ORBITALS and crit_chance >= 3:
+		result.append(SYNERGY_DEFS[3].duplicate(true))
 
 	return result
 

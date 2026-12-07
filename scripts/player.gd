@@ -28,6 +28,8 @@ var regen := 0
 var orbitals := 0
 var orbital_damage := 8
 var crit_chance := 0
+var synergy_vital_aegis := false
+var synergy_star_crit := false
 
 var _fire_timer: float = 0.0
 var _invuln_timer: float = 0.0
@@ -124,6 +126,8 @@ func _physics_process(delta: float) -> void:
 		if _regen_timer <= 0.0:
 			_regen_timer = 1.0
 			hp = mini(max_hp, hp + regen)
+			if synergy_vital_aegis:
+				_shield_hp = mini(shield * 15, _shield_hp + regen)
 			hp_changed.emit(hp, max_hp)
 
 	_orbital_angle += delta * 1.8
@@ -139,7 +143,10 @@ func _physics_process(delta: float) -> void:
 					continue
 				if global_position.distance_to(enemy_2d.global_position) <= 82.0:
 					if enemy_2d.has_method("take_damage"):
-						enemy_2d.take_damage(orbital_damage)
+							var orbital_damage_final := orbital_damage
+							if synergy_star_crit and randf() < float(crit_chance) * 0.04:
+								orbital_damage_final *= 2
+							enemy_2d.take_damage(orbital_damage_final)
 
 	var input_vec := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
 	if input_vec == Vector2.ZERO and joystick_dir != Vector2.ZERO:

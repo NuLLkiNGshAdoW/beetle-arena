@@ -285,12 +285,24 @@ func show_upgrade_choices(choices: Array[Dictionary]) -> void:
 		var id: String = str(item.get("id", ""))
 		var title: String = str(item.get("title", id))
 		var desc: String = str(item.get("desc", ""))
+		var rarity := item.get("rarity", {})
+		var rarity_title := str(rarity.get("title", ""))
+		var rarity_id := str(rarity.get("id", "common"))
 
 		var btn := Button.new()
-		btn.text = "%s\n%s" % [title, desc]
+		btn.text = "%s%s\n%s" % [
+			("[" + rarity_title + "] " if rarity_title != "" else ""),
+			title,
+			desc,
+		]
 		btn.custom_minimum_size = Vector2(0, 92)
 		btn.disabled = true
 		btn.process_mode = Node.PROCESS_MODE_ALWAYS
+		match rarity_id:
+			"rare":
+				btn.modulate = Color(0.75, 0.88, 1.0, 1.0)
+			"legendary":
+				btn.modulate = Color(1.0, 0.82, 0.36, 1.0)
 		btn.pressed.connect(func() -> void:
 			_on_upgrade_selected(id)
 		)

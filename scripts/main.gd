@@ -293,6 +293,11 @@ func _show_levelup() -> void:
 		"regen": player.regen,
 		"orbitals": player.orbitals,
 		"crit_chance": player.crit_chance,
+		"shield": player.shield,
+		"regen": player.regen,
+		"orbitals": player.orbitals,
+		"synergy_vital_aegis": player.synergy_vital_aegis,
+		"synergy_star_crit": player.synergy_star_crit,
 	}
 	hud.show_upgrade_choices(Upgrades.new().pick_choices(state, 3))
 	Sfx.play("levelup")
@@ -300,6 +305,11 @@ func _show_levelup() -> void:
 
 func _on_upgrade_chosen(id: String) -> void:
 	player.apply_upgrade(id)
+	match id:
+		"synergy_vital_aegis":
+			player.synergy_vital_aegis = true
+		"synergy_star_crit":
+			player.synergy_star_crit = true
 	pending_levelups -= 1
 	hud.update_hp(player.hp, player.max_hp)
 	if pending_levelups > 0:
