@@ -24,6 +24,7 @@ var joystick
 var gems_root: Node2D
 var enemies_root: Node2D
 var bullets_root: Node2D
+var arena
 
 var time_alive := 0.0
 var kills := 0
@@ -56,7 +57,7 @@ func _ready() -> void:
 	RenderingServer.set_default_clear_color(Color("07080d"))
 	add_child(Sfx.new())
 
-	var arena := Arena.new()
+	arena = Arena.new()
 	arena.name = "Arena"
 	add_child(arena)
 
@@ -117,6 +118,8 @@ func _process(delta: float) -> void:
 	if game_over:
 		return
 	time_alive += delta
+	if arena != null:
+		arena.set_elapsed(time_alive)
 	player.set_joystick_direction(joystick.get_direction())
 	hud.update_score_and_time(score, time_alive)
 	_check_time_achievement()

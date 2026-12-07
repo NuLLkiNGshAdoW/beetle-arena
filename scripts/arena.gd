@@ -4,6 +4,8 @@ const HALF := 1200.0
 const GRID := 120.0
 
 var obstacles: Array[Dictionary] = []
+var elapsed := 0.0
+var _last_phase := -1
 
 
 func _ready() -> void:
@@ -36,9 +38,27 @@ func _generate_obstacles() -> void:
 		add_child(body)
 
 
+func set_elapsed(seconds: float) -> void:
+	elapsed = seconds
+	var phase := int(floor(seconds / 180.0)) % 3
+	if phase != _last_phase:
+		_last_phase = phase
+		queue_redraw()
+
+
+func _get_biome() -> Dictionary:
+	match int(floor(elapsed / 180.0)) % 3:
+		1:
+			return {"base": Color("191428"), "grid": Color(0.58, 0.38, 0.82, 0.06)}
+		2:
+			return {"base": Color("24151b"), "grid": Color(1.0, 0.38, 0.28, 0.06)}
+	return {"base": Color("141824"), "grid": Color(1, 1, 1, 0.05)}
+
+
 func _draw() -> void:
-	draw_rect(Rect2(-HALF, -HALF, HALF * 2.0, HALF * 2.0), Color("141824"))
-	var line_color := Color(1, 1, 1, 0.05)
+	var biome := _get_biome()
+	draw_rect(Rect2(-HALF, -HALF, HALF * 2.0, HALF * 2.0), biome["base"])
+	var line_color: Color = biome["grid"]
 	var v := -HALF
 	while v <= HALF:
 		draw_line(Vector2(v, -HALF), Vector2(v, HALF), line_color, 2.0)
