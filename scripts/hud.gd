@@ -236,12 +236,13 @@ func update_score_and_time(score: int, elapsed_seconds: float) -> void:
 	var secs := total_sec % 60
 	_timer_label.text = "%02d:%02d" % [mins, secs]
 
-func update_combo(count: int, multiplier: float, _timer_ratio: float) -> void:
+func update_combo(count: int, multiplier: float, timer_ratio: float) -> void:
 	if count <= 1:
 		_combo_label.visible = false
 		return
 	_combo_label.visible = true
-	_combo_label.text = "Комбо x%d (Опыт x%.2f)" % [count, multiplier]
+	var timer_percent := maxi(0, mini(100, int(round(timer_ratio * 100.0))))
+	_combo_label.text = "Комбо x%d  Очки x%.1f  %d%%" % [count, multiplier, timer_percent]
 
 func show_boss_bar(boss_name: String, current_hp: int, max_hp: int) -> void:
 	_boss_panel.visible = true

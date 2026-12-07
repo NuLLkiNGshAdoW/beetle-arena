@@ -21,13 +21,21 @@ func reset_combo() -> void:
 		combo_changed.emit(0, 1.0, 0.0)
 
 func get_xp_multiplier() -> float:
-	if combo_count >= 25:
+	if combo_count >= 50:
+		return 5.0
+	if combo_count >= 35:
+		return 3.5
+	if combo_count >= 20:
+		return 2.5
+	if combo_count >= 10:
 		return 2.0
-	if combo_count >= 12:
-		return 1.5
 	if combo_count >= 5:
-		return 1.25
+		return 1.5
 	return 1.0
+
+
+func get_score_multiplier() -> float:
+	return get_xp_multiplier()
 
 func _process(delta: float) -> void:
 	if combo_count <= 0:

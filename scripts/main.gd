@@ -12,6 +12,7 @@ const EnemyProjectile = preload("res://scripts/enemy_projectile.gd")
 const Upgrades = preload("res://scripts/upgrades.gd")
 const Sfx = preload("res://scripts/sfx.gd")
 const SaveData = preload("res://scripts/save_data.gd")
+const ComboTracker = preload("res://scripts/combo_tracker.gd")
 
 const MENU_SCENE := "res://menu.tscn"
 
@@ -34,6 +35,7 @@ var game_over := false
 var _choosing := false
 var _earned_coins := 0
 var _achievement_notifications: Array[String] = []
+var combo_tracker
 
 
 func _ready() -> void:
@@ -86,6 +88,12 @@ func _ready() -> void:
 	hud.update_xp(xp, xp_needed)
 	hud.update_score_and_time(score, 0.0)
 
+	combo_tracker = ComboTracker.new()
+	combo_tracker.name = "ComboTracker"
+	add_child(combo_tracker)
+	combo_tracker.combo_changed.connect(_on_combo_changed)
+	combo_tracker.combo_broken.connect(_on_combo_broken)
+
 
 func _make_container(container_name: String) -> Node2D:
 	var container := Node2D.new()
@@ -100,7 +108,6 @@ func _process(delta: float) -> void:
 	time_alive += delta
 	player.set_joystick_direction(joystick.get_direction())
 	hud.update_score_and_time(score, time_alive)
-	hud.update_combo(pending_levelups, 1.0, 0.0)
 	_check_time_achievement()
 
 
@@ -135,7 +142,9 @@ func _on_bullet_enemy_hit(enemy: Node, damage: int, _hit_pos: Vector2, _bounces_
 
 func _on_enemy_killed(pos: Vector2, xp_value: int) -> void:
 	kills += 1
-	score += xp_value * 10
+	combo_tracker.register_kill()
+	var combo_multiplier: float = float(combo_tracker.get_score_multiplier())
+	score += int(round(float(xp_value * 10) * combo_multiplier))
 	_earned_coins += 1
 	if xp_value >= 140:
 		_earned_coins += 10
@@ -145,6 +154,16 @@ func _on_enemy_killed(pos: Vector2, xp_value: int) -> void:
 	gem.position = pos
 	gem.collected.connect(_on_gem_collected)
 	gems_root.call_deferred("add_child", gem)
+
+
+func _on_combo_changed(count: int, multiplier: float, timer_ratio: float) -> void:
+	hud.update_combo(count, multiplier, timer_ratio)
+
+
+func _on_combo_broken(_final_count: int) -> void:
+	hud.update_combo(0, 1.0, 0.0)
+
+
 
 
 func _check_time_achievement() -> void:
