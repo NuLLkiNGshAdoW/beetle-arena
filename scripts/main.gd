@@ -14,6 +14,7 @@ const Sfx = preload("res://scripts/sfx.gd")
 const SaveData = preload("res://scripts/save_data.gd")
 const ComboTracker = preload("res://scripts/combo_tracker.gd")
 const Localization = preload("res://scripts/localization.gd")
+const Balance = preload("res://scripts/balance.gd")
 
 const MENU_SCENE := "res://menu.tscn"
 
@@ -186,9 +187,7 @@ func _on_enemy_killed(pos: Vector2, xp_value: int) -> void:
 	combo_tracker.register_kill()
 	var combo_multiplier: float = float(combo_tracker.get_score_multiplier())
 	score += int(round(float(xp_value * 10) * combo_multiplier))
-	_earned_coins += 1
-	if xp_value >= 140:
-		_earned_coins += 10
+	_earned_coins += Balance.get_enemy_coin_reward(xp_value)
 	var gem := Gem.new()
 	gem.value = xp_value
 	gem.player = player

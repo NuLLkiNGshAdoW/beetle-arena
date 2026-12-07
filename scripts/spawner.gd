@@ -10,11 +10,12 @@ signal acid_shot_requested(origin: Vector2, direction: Vector2, damage: int, is_
 const ENEMY_SCRIPT = preload("res://scripts/enemy.gd")
 const ARENA_SCRIPT = preload("res://scripts/arena.gd")
 const SaveData = preload("res://scripts/save_data.gd")
+const Balance = preload("res://scripts/balance.gd")
 
-@export var base_interval: float = 1.45
-@export var min_interval: float = 0.34
-@export var boss_interval_minutes: float = 2.0
-@export var hazard_interval_seconds: float = 28.0
+@export var base_interval: float = Balance.SPAWN_BASE_INTERVAL
+@export var min_interval: float = Balance.SPAWN_MIN_INTERVAL
+@export var boss_interval_minutes: float = Balance.BOSS_INTERVAL_MINUTES
+@export var hazard_interval_seconds: float = Balance.HAZARD_INTERVAL_SECONDS
 @export var max_active_enemies: int = 48
 
 var elapsed: float = 0.0
@@ -76,7 +77,7 @@ func _process(delta: float) -> void:
 	# Основной цикл спавна волн с ростом темпа по минутам
 	_spawn_timer -= delta
 	if _spawn_timer <= 0.0:
-		var current_interval := maxf(min_interval, base_interval - minutes * 0.20)
+		var current_interval := Balance.get_spawn_interval(minutes)
 		current_interval *= float(SaveData.get_difficulty_multipliers()["spawn"])
 		_spawn_timer = current_interval
 

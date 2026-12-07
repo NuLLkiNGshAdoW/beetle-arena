@@ -22,6 +22,7 @@ enum TelegraphState {
 
 const ARENA_SCRIPT = preload("res://scripts/arena.gd")
 const SaveData = preload("res://scripts/save_data.gd")
+const Balance = preload("res://scripts/balance.gd")
 
 var kind: int = Kind.NORMAL
 var max_hp: int = 30
@@ -65,7 +66,7 @@ func apply_kind_preset(enemy_kind: int, elapsed_seconds: float = 0.0) -> void:
 	SaveData.ensure()
 	kind = enemy_kind
 	var minutes := maxf(0.0, elapsed_seconds / 60.0)
-	var hp_scale := 1.0 + minutes * 0.22
+	var hp_scale := Balance.get_enemy_hp_scale(minutes)
 	var difficulty := SaveData.get_difficulty_multipliers()
 
 	match kind:
