@@ -9,6 +9,7 @@ signal acid_shot_requested(origin: Vector2, direction: Vector2, damage: int, is_
 
 const ENEMY_SCRIPT = preload("res://scripts/enemy.gd")
 const ARENA_SCRIPT = preload("res://scripts/arena.gd")
+const SaveData = preload("res://scripts/save_data.gd")
 
 @export var base_interval: float = 1.45
 @export var min_interval: float = 0.34
@@ -27,6 +28,7 @@ var _swarm_timer: float = 45.0
 var _next_boss_minute: float = 2.0
 
 func setup(enemies_container: Node2D, player_target: Node2D) -> void:
+	SaveData.ensure()
 	_enemies_root = enemies_container
 	_target = player_target
 	elapsed = 0.0
@@ -67,6 +69,7 @@ func _process(delta: float) -> void:
 	_spawn_timer -= delta
 	if _spawn_timer <= 0.0:
 		var current_interval := maxf(min_interval, base_interval - minutes * 0.20)
+		current_interval *= float(SaveData.get_difficulty_multipliers()["spawn"])
 		_spawn_timer = current_interval
 
 		var active_count := get_tree().get_nodes_in_group("enemies").size()

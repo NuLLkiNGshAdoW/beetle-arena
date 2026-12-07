@@ -16,6 +16,8 @@ var _sound_btn: Button
 var _vib_btn: Button
 var _coins_label: Label
 var _shop_buttons: Dictionary = {}
+var _difficulty_label: Label
+var _difficulty_buttons: Dictionary = {}
 
 
 func _ready() -> void:
@@ -93,6 +95,21 @@ func _build_menu() -> void:
 	_vib_btn = _make_button("", Vector2(480, 100), 38)
 	_vib_btn.pressed.connect(_toggle_vibration)
 	settings_box.add_child(_vib_btn)
+
+	_difficulty_label = _make_label("", 32)
+	_difficulty_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	settings_box.add_child(_difficulty_label)
+	for item in [
+		{"id": "easy", "title": "Легкая"},
+		{"id": "normal", "title": "Обычная"},
+		{"id": "hard", "title": "Хардкор"},
+	]:
+		var difficulty_id := str(item["id"])
+		var difficulty_button := _make_button(str(item["title"]), Vector2(480, 82), 34)
+		difficulty_button.pressed.connect(_set_difficulty.bind(difficulty_id))
+		settings_box.add_child(difficulty_button)
+		_difficulty_buttons[difficulty_id] = difficulty_button
+
 	var settings_back := _make_button("Назад", Vector2(400, 100), 38)
 	settings_back.pressed.connect(_show_main)
 	settings_box.add_child(settings_back)
@@ -278,6 +295,18 @@ func _purchase(id: String) -> void:
 func _refresh_settings() -> void:
 	_sound_btn.text = "Звук: Вкл" if SaveData.sound_on else "Звук: Выкл"
 	_vib_btn.text = "Вибрация: Вкл" if SaveData.vibration_on else "Вибрация: Выкл"
+	_difficulty_label.text = "Сложность: " + SaveData.get_difficulty_name()
+	for id in _difficulty_buttons.keys():
+		var button: Button = _difficulty_buttons[id]
+		button.disabled = str(id) == SaveData.difficulty
+
+
+func _set_difficulty(id: String) -> void:
+	if id not in ["easy", "normal", "hard"]:
+		return
+	SaveData.difficulty = id
+	SaveData.save()
+	_refresh_settings()
 
 
 func _toggle_sound() -> void:

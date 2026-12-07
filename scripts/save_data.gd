@@ -10,6 +10,7 @@ static var games := 0
 static var total_kills := 0
 static var sound_on := true
 static var vibration_on := true
+static var difficulty := "normal"
 static var coins := 0
 static var upgrade_levels := {
 	"max_hp": 0,
@@ -49,6 +50,9 @@ static func ensure() -> void:
 	total_kills = int(cfg.get_value("records", "total_kills", 0))
 	sound_on = bool(cfg.get_value("settings", "sound_on", true))
 	vibration_on = bool(cfg.get_value("settings", "vibration_on", true))
+	difficulty = str(cfg.get_value("settings", "difficulty", "normal"))
+	if difficulty not in ["easy", "normal", "hard"]:
+		difficulty = "normal"
 	coins = maxi(0, int(cfg.get_value("meta", "coins", 0)))
 	coins_earned = maxi(0, int(cfg.get_value("meta", "coins_earned", 0)))
 	var saved_levels = cfg.get_value("meta", "upgrades", upgrade_levels)
@@ -70,6 +74,7 @@ static func save() -> void:
 	cfg.set_value("records", "total_kills", total_kills)
 	cfg.set_value("settings", "sound_on", sound_on)
 	cfg.set_value("settings", "vibration_on", vibration_on)
+	cfg.set_value("settings", "difficulty", difficulty)
 	cfg.set_value("meta", "coins", coins)
 	cfg.set_value("meta", "upgrades", upgrade_levels)
 	cfg.set_value("meta", "coins_earned", coins_earned)
@@ -95,6 +100,24 @@ static func record_run(time: float, kills: int, level: int) -> Dictionary:
 
 static func fmt_time(time: float) -> String:
 	return "%02d:%02d" % [floori(time / 60.0), int(time) % 60]
+
+
+static func get_difficulty_name(id: String = difficulty) -> String:
+	match id:
+		"easy":
+			return "Легкая"
+		"hard":
+			return "Хардкор"
+	return "Обычная"
+
+
+static func get_difficulty_multipliers() -> Dictionary:
+	match difficulty:
+		"easy":
+			return {"hp": 0.90, "damage": 0.85, "spawn": 1.0}
+		"hard":
+			return {"hp": 1.25, "damage": 1.20, "spawn": 0.85}
+	return {"hp": 1.0, "damage": 1.0, "spawn": 1.0}
 
 
 static func add_coins(amount: int) -> void:
