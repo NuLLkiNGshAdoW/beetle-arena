@@ -27,6 +27,7 @@ var shield := 0
 var regen := 0
 var orbitals := 0
 var orbital_damage := 8
+var crit_chance := 0
 
 var _fire_timer: float = 0.0
 var _invuln_timer: float = 0.0
@@ -111,6 +112,8 @@ func apply_upgrade(id: String) -> void:
 		"orbitals":
 			orbitals = mini(3, orbitals + 1)
 			orbital_damage += 3
+		"crit_chance":
+			crit_chance = mini(5, crit_chance + 1)
 
 func _physics_process(delta: float) -> void:
 	if _invuln_timer > 0.0:

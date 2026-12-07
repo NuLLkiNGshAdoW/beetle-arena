@@ -8,6 +8,7 @@ const MAX_RICOCHET: int = 3
 const MAX_SHIELD: int = 3
 const MAX_REGEN: int = 3
 const MAX_ORBITALS: int = 3
+const MAX_CRIT_CHANCE: int = 5
 
 const BASE_DEFS: Array[Dictionary] = [
 	{
@@ -64,6 +65,11 @@ const BASE_DEFS: Array[Dictionary] = [
 		"id": "orbitals",
 		"title": "Орбитали",
 		"desc": "Вращающиеся сферы повреждают врагов"
+	},
+	{
+		"id": "crit_chance",
+		"title": "Критический удар",
+		"desc": "+10% шанс нанести двойной урон"
 	}
 ]
 
@@ -89,6 +95,7 @@ func get_available_upgrades(state: Dictionary) -> Array[Dictionary]:
 	var shield: int = int(state.get("shield", 0))
 	var regen: int = int(state.get("regen", 0))
 	var orbitals: int = int(state.get("orbitals", 0))
+	var crit_chance: int = int(state.get("crit_chance", 0))
 	var has_storm_volley: bool = bool(state.get("synergy_storm_volley", false))
 	var has_heavy_lance: bool = bool(state.get("synergy_heavy_lance", false))
 
@@ -108,6 +115,8 @@ func get_available_upgrades(state: Dictionary) -> Array[Dictionary]:
 		if id == "regen" and regen >= MAX_REGEN:
 			continue
 		if id == "orbitals" and orbitals >= MAX_ORBITALS:
+			continue
+		if id == "crit_chance" and crit_chance >= MAX_CRIT_CHANCE:
 			continue
 		result.append(item.duplicate(true))
 

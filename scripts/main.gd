@@ -134,11 +134,14 @@ func _on_player_shoot_requested(origin: Vector2, direction: Vector2) -> void:
 			is_new = true
 		else:
 			bullet = _bullet_pool.pop_back()
+		var final_damage: int = int(player.bullet_damage)
+		if randf() < float(player.crit_chance) * 0.10:
+			final_damage *= 2
 		bullet.configure(
 			origin,
 			bullet_dir,
 			player.bullet_speed,
-			player.bullet_damage,
+			final_damage,
 			player.pierce,
 			player.ricochet,
 			260.0,
@@ -264,6 +267,10 @@ func _show_levelup() -> void:
 		"pierce": player.pierce,
 		"ricochet": player.ricochet,
 		"bullet_damage": player.bullet_damage,
+		"shield": player.shield,
+		"regen": player.regen,
+		"orbitals": player.orbitals,
+		"crit_chance": player.crit_chance,
 	}
 	hud.show_upgrade_choices(Upgrades.new().pick_choices(state, 3))
 	Sfx.play("levelup")
