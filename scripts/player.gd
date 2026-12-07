@@ -3,9 +3,11 @@ extends CharacterBody2D
 signal hp_changed(current_hp: int, max_hp: int)
 signal died(pos: Vector2, xp: int)
 signal shoot_requested(origin: Vector2, direction: Vector2)
+signal hurt(amount: int)
 
 const ARENA_SCRIPT = preload("res://scripts/arena.gd")
 const CLASSES_SCRIPT = preload("res://scripts/player_classes.gd")
+const ShakeCamera = preload("res://scripts/shake_camera.gd")
 const SaveData = preload("res://scripts/save_data.gd")
 
 var max_hp: int = 100
@@ -28,6 +30,8 @@ var regen := 0
 var orbitals := 0
 var orbital_damage := 8
 var crit_chance := 0
+var synergy_storm_volley := false
+var synergy_heavy_lance := false
 var synergy_vital_aegis := false
 var synergy_star_crit := false
 
@@ -50,10 +54,8 @@ func _ready() -> void:
 	_shape.shape = circle
 	add_child(_shape)
 
-	camera = Camera2D.new()
+	camera = ShakeCamera.new()
 	camera.name = "Camera"
-	camera.position_smoothing_enabled = true
-	camera.position_smoothing_speed = 10.0
 	add_child(camera)
 	camera.make_current()
 
@@ -86,6 +88,11 @@ func apply_class_preset(class_id: String, unlocked_achievements: Dictionary = {}
 
 func set_joystick_direction(dir: Vector2) -> void:
 	joystick_dir = dir
+
+
+func shake_camera(amount: float) -> void:
+	if camera != null and camera.has_method("shake"):
+		camera.shake(amount)
 
 func apply_upgrade(id: String) -> void:
 	match id:
@@ -143,10 +150,10 @@ func _physics_process(delta: float) -> void:
 					continue
 				if global_position.distance_to(enemy_2d.global_position) <= 82.0:
 					if enemy_2d.has_method("take_damage"):
-							var orbital_damage_final := orbital_damage
-							if synergy_star_crit and randf() < float(crit_chance) * 0.04:
-								orbital_damage_final *= 2
-							enemy_2d.take_damage(orbital_damage_final)
+						var orbital_damage_final := orbital_damage
+						if synergy_star_crit and randf() < float(crit_chance) * 0.04:
+							orbital_damage_final *= 2
+						enemy_2d.take_damage(orbital_damage_final)
 
 	var input_vec := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
 	if input_vec == Vector2.ZERO and joystick_dir != Vector2.ZERO:
@@ -206,6 +213,7 @@ func take_damage(amount: int) -> void:
 	hp = maxi(0, hp - remaining)
 	_invuln_timer = 0.55
 	hp_changed.emit(hp, max_hp)
+	hurt.emit(amount)
 	if hp <= 0:
 		died.emit(global_position, 0)
 

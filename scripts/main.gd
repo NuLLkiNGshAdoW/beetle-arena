@@ -11,6 +11,7 @@ const HazardZone = preload("res://scripts/hazard_zone.gd")
 const EnemyProjectile = preload("res://scripts/enemy_projectile.gd")
 const Upgrades = preload("res://scripts/upgrades.gd")
 const Sfx = preload("res://scripts/sfx.gd")
+const Fx = preload("res://scripts/fx.gd")
 const SaveData = preload("res://scripts/save_data.gd")
 const ComboTracker = preload("res://scripts/combo_tracker.gd")
 const Localization = preload("res://scripts/localization.gd")
@@ -41,6 +42,7 @@ var _achievement_notifications: Array[String] = []
 var combo_tracker
 var _bullet_pool: Array[Node] = []
 var bullet_pool_limit := 128
+var _time_achievement_checked := false
 
 
 func _ready() -> void:
@@ -68,9 +70,10 @@ func _ready() -> void:
 
 	player = Player.new()
 	player.name = "Player"
-	player.apply_class_preset("scout", SaveData.get_unlocked_achievements())
+	player.apply_class_preset(SaveData.selected_class, SaveData.get_unlocked_achievements())
 	add_child(player)
 	player.died.connect(_on_player_died)
+	player.hurt.connect(_on_player_hurt)
 	player.shoot_requested.connect(_on_player_shoot_requested)
 
 	spawner = Spawner.new()
@@ -92,8 +95,8 @@ func _ready() -> void:
 	hud.name = "Hud"
 	add_child(hud)
 	hud.upgrade_chosen.connect(_on_upgrade_chosen)
-	hud.pause_pressed.connect(_toggle_pause)
-	hud.resume_pressed.connect(_toggle_pause)
+	hud.pause_pressed.connect(_on_pause_requested)
+	hud.resume_pressed.connect(_on_resume_requested)
 	hud.restart_pressed.connect(_on_restart_pressed)
 	hud.menu_pressed.connect(_on_menu_pressed)
 	player.hp_changed.connect(hud.update_hp)
@@ -124,6 +127,7 @@ func _process(delta: float) -> void:
 	player.set_joystick_direction(joystick.get_direction())
 	hud.update_score_and_time(score, time_alive)
 	_check_time_achievement()
+	SaveData.tick()
 
 
 func _on_player_shoot_requested(origin: Vector2, direction: Vector2) -> void:
@@ -132,31 +136,58 @@ func _on_player_shoot_requested(origin: Vector2, direction: Vector2) -> void:
 	for i in spread_count:
 		var spread_index := i - (spread_count - 1) * 0.5
 		var bullet_dir := direction.rotated(spread_step * spread_index)
-		var bullet
-		var is_new := false
-		if _bullet_pool.is_empty():
-			bullet = Bullet.new()
-			is_new = true
-		else:
-			bullet = _bullet_pool.pop_back()
 		var final_damage: int = int(player.bullet_damage)
 		if randf() < float(player.crit_chance) * 0.10:
 			final_damage *= 2
-		bullet.configure(
+		_spawn_bullet(
 			origin,
 			bullet_dir,
-			player.bullet_speed,
 			final_damage,
 			player.pierce,
 			player.ricochet,
-			260.0,
-			0.75
+			player.synergy_storm_volley,
+			player.synergy_heavy_lance
 		)
-		if is_new:
-			bullet.enemy_hit.connect(_on_bullet_enemy_hit)
-			bullet.expired.connect(_on_bullet_expired)
-		bullets_root.add_child(bullet)
 	Sfx.play("shoot")
+
+
+func _spawn_bullet(
+	origin: Vector2,
+	direction: Vector2,
+	damage: int,
+	pierce: int = 0,
+	ricochet: int = 0,
+	storm_volley: bool = false,
+	heavy_lance: bool = false
+) -> void:
+	var bullet
+	var is_new := false
+	if _bullet_pool.is_empty():
+		bullet = Bullet.new()
+		is_new = true
+	else:
+		bullet = _bullet_pool.pop_back()
+	bullet.configure(
+		origin,
+		direction,
+		player.bullet_speed,
+		damage,
+		pierce,
+		ricochet,
+		260.0,
+		0.75,
+		storm_volley,
+		heavy_lance
+	)
+	if is_new:
+		bullet.enemy_hit.connect(_on_bullet_enemy_hit)
+		bullet.split_requested.connect(_on_bullet_split_requested)
+		bullet.expired.connect(_on_bullet_expired)
+	bullets_root.add_child(bullet)
+
+
+func _on_bullet_split_requested(origin: Vector2, direction: Vector2, damage: int, _speed: float) -> void:
+	_spawn_bullet(origin + direction * 12.0, direction, damage, 0, 0, false, false)
 
 
 func _on_bullet_expired(bullet: Node) -> void:
@@ -176,17 +207,29 @@ func _release_bullet_to_pool(bullet: Node) -> void:
 		bullet.queue_free()
 
 
-func _on_bullet_enemy_hit(enemy: Node, damage: int, _hit_pos: Vector2, _bounces_left: int) -> void:
+func _on_bullet_enemy_hit(enemy: Node, damage: int, hit_pos: Vector2, _bounces_left: int) -> void:
 	if enemy != null and is_instance_valid(enemy) and enemy.has_method("take_damage"):
 		enemy.take_damage(damage)
 	Sfx.play("hit")
+	if damage >= 20 or randf() < 0.3:
+		Fx.damage_number(hit_pos, str(damage), Color(0.85, 1.0, 1.0))
 
 
 func _on_enemy_killed(pos: Vector2, xp_value: int) -> void:
 	kills += 1
 	combo_tracker.register_kill()
+	Sfx.play("kill")
 	if SaveData.register_challenge_kill():
 		Sfx.play("levelup")
+		if hud != null:
+			hud.show_toast("%s: %s" % [
+				Localization.text("daily_challenge", SaveData.language),
+				Localization.text("completed", SaveData.language),
+			])
+	var burst_color := Color(0.55, 0.95, 1.0)
+	if xp_value >= 25:
+		burst_color = Color(1.0, 0.75, 0.3)
+	Fx.burst(pos, burst_color, 10, 170.0, 5.0, 0.4)
 	var combo_multiplier: float = float(combo_tracker.get_score_multiplier())
 	score += int(round(float(xp_value * 10) * combo_multiplier))
 	_earned_coins += Balance.get_enemy_coin_reward(xp_value)
@@ -209,9 +252,31 @@ func _on_combo_broken(_final_count: int) -> void:
 
 
 func _check_time_achievement() -> void:
-	if time_alive >= 300.0:
-		var unlocked := SaveData.check_achievements({"time": time_alive})
-		_achievement_notifications.append_array(unlocked)
+	if _time_achievement_checked or time_alive < 300.0:
+		return
+	_time_achievement_checked = true
+	var unlocked := SaveData.check_achievements({"time": time_alive})
+	_announce_achievements(unlocked)
+
+
+func _announce_achievements(unlocked: Array) -> void:
+	if unlocked.is_empty():
+		return
+	_achievement_notifications.append_array(unlocked)
+	if hud == null:
+		return
+	for id in unlocked:
+		var title := Localization.text("ach_" + str(id), SaveData.language)
+		hud.show_toast("%s: %s" % [Localization.text("achievement_unlocked", SaveData.language), title])
+
+
+func _on_player_hurt(amount: int) -> void:
+	if player == null or not is_instance_valid(player):
+		return
+	player.shake_camera(9.0)
+	Fx.vibrate(35)
+	Sfx.play("hurt")
+	Fx.damage_number(player.global_position, "-%d" % maxi(1, amount), Color(1.0, 0.32, 0.28))
 
 
 func _on_gem_collected(value: int) -> void:
@@ -268,11 +333,17 @@ func _on_boss_spawned(boss: Node) -> void:
 		boss.boss_defeated.connect(_on_boss_defeated)
 
 
-func _on_boss_defeated(_pos: Vector2, _xp: int) -> void:
+func _on_boss_defeated(pos: Vector2, _xp: int) -> void:
 	var unlocked := SaveData.check_achievements({"boss": true})
-	_achievement_notifications.append_array(unlocked)
+	_announce_achievements(unlocked)
 	hud.hide_boss_bar()
-	Sfx.play("gem")
+	Sfx.play("levelup")
+	Fx.burst(pos, Color(1.0, 0.82, 0.25), 30, 330.0, 8.0, 0.75)
+	Fx.burst(pos, Color(1.0, 0.4, 0.25), 18, 220.0, 6.0, 0.6)
+	Fx.hit_stop(0.06, 0.15)
+	Fx.vibrate(120)
+	if player != null and is_instance_valid(player):
+		player.shake_camera(18.0)
 
 
 func _on_boss_damaged(current_hp: int, max_hp: int, _kind: int, boss: Node) -> void:
@@ -295,6 +366,8 @@ func _show_levelup() -> void:
 		"regen": player.regen,
 		"orbitals": player.orbitals,
 		"crit_chance": player.crit_chance,
+		"synergy_storm_volley": player.synergy_storm_volley,
+		"synergy_heavy_lance": player.synergy_heavy_lance,
 		"synergy_vital_aegis": player.synergy_vital_aegis,
 		"synergy_star_crit": player.synergy_star_crit,
 	}
@@ -305,10 +378,18 @@ func _show_levelup() -> void:
 func _on_upgrade_chosen(id: String) -> void:
 	player.apply_upgrade(id)
 	match id:
+		"synergy_storm_volley":
+			player.synergy_storm_volley = true
+			Fx.burst(player.global_position, Color(0.35, 0.95, 1.0), 18, 240.0, 6.0, 0.5)
+		"synergy_heavy_lance":
+			player.synergy_heavy_lance = true
+			Fx.burst(player.global_position, Color(1.0, 0.85, 0.35), 18, 240.0, 6.0, 0.5)
 		"synergy_vital_aegis":
 			player.synergy_vital_aegis = true
+			Fx.burst(player.global_position, Color(0.45, 0.85, 1.0), 18, 240.0, 6.0, 0.5)
 		"synergy_star_crit":
 			player.synergy_star_crit = true
+			Fx.burst(player.global_position, Color(0.85, 0.65, 1.0), 18, 240.0, 6.0, 0.5)
 	pending_levelups -= 1
 	hud.update_hp(player.hp, player.max_hp)
 	if pending_levelups > 0:
@@ -317,11 +398,15 @@ func _on_upgrade_chosen(id: String) -> void:
 		_choosing = false
 
 
-func _toggle_pause() -> void:
+func _on_pause_requested() -> void:
 	if game_over or _choosing:
 		return
 	if combo_tracker != null:
 		combo_tracker.reset_combo()
+	joystick.reset_stick()
+
+
+func _on_resume_requested() -> void:
 	joystick.reset_stick()
 
 
@@ -337,24 +422,29 @@ func _on_player_died(_pos: Vector2, _xp: int) -> void:
 
 
 func _show_game_over() -> void:
-	SaveData.record_run(time_alive, kills, level)
+	var records := SaveData.record_run(time_alive, kills, level, score)
 	SaveData.add_coins(_earned_coins)
 	var unlocked := SaveData.check_achievements({
 		"time": time_alive,
 		"kills": SaveData.total_kills,
 	})
-	_achievement_notifications.append_array(unlocked)
-	hud.show_game_over(score, kills, time_alive, SaveData.best_kills)
+	_announce_achievements(unlocked)
+	hud.show_game_over(score, kills, time_alive, SaveData.best_score)
+	if bool(records.get("score", false)) and score > 0:
+		hud.show_toast(Localization.text("new_record", SaveData.language))
 	get_tree().paused = true
+	SaveData.flush()
 
 
 func _on_restart_pressed() -> void:
+	SaveData.flush()
 	Engine.time_scale = 1.0
 	get_tree().paused = false
 	get_tree().reload_current_scene()
 
 
 func _on_menu_pressed() -> void:
+	SaveData.flush()
 	Engine.time_scale = 1.0
 	get_tree().paused = false
 	get_tree().change_scene_to_file(MENU_SCENE)
@@ -362,9 +452,12 @@ func _on_menu_pressed() -> void:
 
 func _notification(what: int) -> void:
 	match what:
-		NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT:
+		NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_GO_BACK_REQUEST:
+			SaveData.flush()
 			if not game_over and not _choosing:
 				Engine.max_fps = 30
+				if hud != null and not hud.is_paused():
+					hud.show_pause_menu()
 		NOTIFICATION_APPLICATION_RESUMED, NOTIFICATION_APPLICATION_FOCUS_IN:
 			SaveData.apply_quality()
 

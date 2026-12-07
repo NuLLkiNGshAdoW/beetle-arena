@@ -8,6 +8,7 @@ static var loaded := false
 static var best_time := 0.0
 static var best_kills := 0
 static var best_level := 1
+static var best_score := 0
 static var games := 0
 static var total_kills := 0
 static var sound_on := true
@@ -16,6 +17,7 @@ static var difficulty := "normal"
 static var quality := "medium"
 static var language := "ru"
 static var active_slot := 1
+static var selected_class := "scout"
 static var coins := 0
 static var upgrade_levels := {
 	"max_hp": 0,
@@ -34,6 +36,11 @@ static var achievements := {
 static var challenge_date := 0
 static var challenge_progress := 0
 static var challenge_completed := false
+
+const CLASS_IDS := ["scout", "rhino", "gunner"]
+const SAVE_THROTTLE_MS := 1500
+static var _dirty := false
+static var _last_save_ms := 0
 
 const ACHIEVEMENT_REWARD := {
 	"survive_5m": 100,
@@ -69,8 +76,10 @@ static func reset_runtime_values() -> void:
 	best_time = 0.0
 	best_kills = 0
 	best_level = 1
+	best_score = 0
 	games = 0
 	total_kills = 0
+	selected_class = "scout"
 	coins = 0
 	coins_earned = 0
 	for id in upgrade_levels.keys():
@@ -92,8 +101,10 @@ static func load_slot(slot: int) -> void:
 	best_time = float(cfg.get_value("records", "best_time", 0.0))
 	best_kills = int(cfg.get_value("records", "best_kills", 0))
 	best_level = int(cfg.get_value("records", "best_level", 1))
+	best_score = maxi(0, int(cfg.get_value("records", "best_score", 0)))
 	games = int(cfg.get_value("records", "games", 0))
 	total_kills = int(cfg.get_value("records", "total_kills", 0))
+	selected_class = _normalize_class(str(cfg.get_value("meta", "class", "scout")))
 	coins = maxi(0, int(cfg.get_value("meta", "coins", 0)))
 	coins_earned = maxi(0, int(cfg.get_value("meta", "coins_earned", 0)))
 	var saved_levels = cfg.get_value("meta", "upgrades", upgrade_levels)
@@ -104,9 +115,6 @@ static func load_slot(slot: int) -> void:
 	if saved_achievements is Dictionary:
 		for id in achievements.keys():
 			achievements[id] = bool(saved_achievements.get(id, false))
-	challenge_date = int(cfg.get_value("challenge", "date", 0))
-	challenge_progress = maxi(0, int(cfg.get_value("challenge", "progress", 0)))
-	challenge_completed = bool(cfg.get_value("challenge", "completed", false))
 	challenge_date = int(cfg.get_value("challenge", "date", 0))
 	challenge_progress = maxi(0, int(cfg.get_value("challenge", "progress", 0)))
 	challenge_completed = bool(cfg.get_value("challenge", "completed", false))
@@ -151,6 +159,7 @@ static func ensure() -> void:
 	best_time = float(cfg.get_value("records", "best_time", 0.0))
 	best_kills = int(cfg.get_value("records", "best_kills", 0))
 	best_level = int(cfg.get_value("records", "best_level", 1))
+	best_score = maxi(0, int(cfg.get_value("records", "best_score", 0)))
 	games = int(cfg.get_value("records", "games", 0))
 	total_kills = int(cfg.get_value("records", "total_kills", 0))
 	sound_on = bool(cfg.get_value("settings", "sound_on", true))
@@ -164,6 +173,7 @@ static func ensure() -> void:
 	language = str(cfg.get_value("settings", "language", "ru"))
 	if language not in ["ru", "en"]:
 		language = "ru"
+	selected_class = _normalize_class(str(cfg.get_value("meta", "class", "scout")))
 	coins = maxi(0, int(cfg.get_value("meta", "coins", 0)))
 	coins_earned = maxi(0, int(cfg.get_value("meta", "coins_earned", 0)))
 	var saved_levels = cfg.get_value("meta", "upgrades", upgrade_levels)
@@ -182,6 +192,7 @@ static func save() -> void:
 	cfg.set_value("records", "best_time", best_time)
 	cfg.set_value("records", "best_kills", best_kills)
 	cfg.set_value("records", "best_level", best_level)
+	cfg.set_value("records", "best_score", best_score)
 	cfg.set_value("records", "games", games)
 	cfg.set_value("records", "total_kills", total_kills)
 	cfg.set_value("settings", "sound_on", sound_on)
@@ -190,6 +201,7 @@ static func save() -> void:
 	cfg.set_value("settings", "quality", quality)
 	cfg.set_value("settings", "language", language)
 	cfg.set_value("meta", "coins", coins)
+	cfg.set_value("meta", "class", selected_class)
 	cfg.set_value("meta", "upgrades", upgrade_levels)
 	cfg.set_value("meta", "coins_earned", coins_earned)
 	cfg.set_value("meta", "achievements", achievements)
@@ -198,6 +210,26 @@ static func save() -> void:
 	cfg.set_value("challenge", "completed", challenge_completed)
 	if cfg.save(_slot_path(active_slot)) == OK:
 		_create_backup()
+		_dirty = false
+		_last_save_ms = Time.get_ticks_msec()
+
+
+static func mark_dirty() -> void:
+	_dirty = true
+
+
+static func tick() -> void:
+	if not _dirty:
+		return
+	var now := Time.get_ticks_msec()
+	if now - _last_save_ms < SAVE_THROTTLE_MS:
+		return
+	save()
+
+
+static func flush() -> void:
+	if _dirty:
+		save()
 
 
 static func _create_backup() -> void:
@@ -233,16 +265,18 @@ static func _restore_backup() -> void:
 	backup.close()
 
 
-static func record_run(time: float, kills: int, level: int) -> Dictionary:
+static func record_run(time: float, kills: int, level: int, score: int = 0) -> Dictionary:
 	ensure()
 	var result := {
 		"time": time > best_time,
 		"kills": kills > best_kills,
 		"level": level > best_level,
+		"score": score > best_score,
 	}
 	best_time = maxf(best_time, time)
 	best_kills = maxi(best_kills, kills)
 	best_level = maxi(best_level, level)
+	best_score = maxi(best_score, score)
 	games += 1
 	total_kills += kills
 	save()
@@ -288,7 +322,7 @@ static func register_challenge_kill() -> bool:
 		coins_earned += int(challenge["reward"])
 		save()
 		return true
-	save()
+	mark_dirty()
 	return false
 
 
@@ -380,6 +414,10 @@ static func check_achievements(context: Dictionary) -> Array[String]:
 	if coins_earned >= 500 and unlock_achievement("collector"):
 		unlocked.append("collector")
 	return unlocked
+
+
+static func _normalize_class(value: String) -> String:
+	return value if value in CLASS_IDS else "scout"
 
 
 static func get_upgrade_level(id: String) -> int:

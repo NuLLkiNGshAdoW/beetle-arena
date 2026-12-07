@@ -1,6 +1,7 @@
 extends Area2D
 
 signal enemy_hit(enemy_node: Node, damage: int, hit_pos: Vector2, bounces_left: int)
+signal split_requested(origin: Vector2, direction: Vector2, damage: int, speed: float)
 signal expired(bullet_node: Node)
 
 const ARENA_SCRIPT = preload("res://scripts/arena.gd")
@@ -12,6 +13,9 @@ var pierce_left: int = 0
 var bounces_left: int = 0
 var ricochet_range: float = 260.0
 var ricochet_damage_scale: float = 0.75
+var storm_volley: bool = false
+var heavy_lance: bool = false
+var pierce_damage_scale: float = 1.3
 var radius: float = 7.0
 var lifetime: float = 2.2
 
@@ -40,7 +44,9 @@ func configure(
 	pierce: int = 0,
 	ricochet_count: int = 0,
 	search_radius: float = 260.0,
-	damage_mult: float = 0.75
+	damage_mult: float = 0.75,
+	storm_volley_enabled: bool = false,
+	heavy_lance_enabled: bool = false
 ) -> void:
 	global_position = start_pos
 	var dir := direction.normalized()
@@ -53,6 +59,8 @@ func configure(
 	bounces_left = maxi(0, ricochet_count)
 	ricochet_range = maxf(40.0, search_radius)
 	ricochet_damage_scale = clampf(damage_mult, 0.2, 1.0)
+	storm_volley = storm_volley_enabled
+	heavy_lance = heavy_lance_enabled
 	rotation = velocity.angle() + PI * 0.5
 	_hit_ids.clear()
 	lifetime = 2.2
@@ -95,6 +103,11 @@ func _on_body_entered(body: Node) -> void:
 		var next_target := _find_ricochet_target(body)
 		if next_target != null:
 			bounces_left -= 1
+			var bounce_dir := velocity.normalized()
+			if storm_volley:
+				var split_damage := maxi(1, int(round(float(damage) * 0.5)))
+				split_requested.emit(hit_pos, bounce_dir.rotated(-PI / 3.0), split_damage, speed)
+				split_requested.emit(hit_pos, bounce_dir.rotated(PI / 3.0), split_damage, speed)
 			damage = maxi(1, int(round(float(damage) * ricochet_damage_scale)))
 			var to_next: Vector2 = (next_target.global_position - global_position).normalized()
 			if to_next != Vector2.ZERO:
@@ -107,6 +120,8 @@ func _on_body_entered(body: Node) -> void:
 
 	if pierce_left > 0:
 		pierce_left -= 1
+		if heavy_lance:
+			damage = maxi(1, int(round(float(damage) * pierce_damage_scale)))
 		queue_redraw()
 		return
 

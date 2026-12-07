@@ -24,6 +24,7 @@ var _upgrade_overlay: Control
 var _upgrade_box: VBoxContainer
 var _gameover_overlay: Control
 var _gameover_stats: Label
+var _toast_box: VBoxContainer
 
 var _was_manually_paused: bool = false
 var _upgrade_input_lock: float = 0.0
@@ -46,6 +47,15 @@ func _build_ui() -> void:
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
+
+	_toast_box = VBoxContainer.new()
+	_toast_box.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_toast_box.offset_left = -260.0
+	_toast_box.offset_right = 260.0
+	_toast_box.offset_top = 150.0
+	_toast_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	_toast_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_toast_box)
 
 	var top_margin := MarginContainer.new()
 	top_margin.set_anchors_preset(Control.PRESET_TOP_WIDE)
@@ -345,9 +355,10 @@ func show_game_over(score: int, kills: int, elapsed_seconds: float, best_score: 
 	get_tree().paused = true
 
 	var total_sec := int(floor(elapsed_seconds))
-	_gameover_stats.text = "%s: %d (Рекорд: %d)\n%s: %d\n%s: %02d:%02d" % [
+	_gameover_stats.text = "%s: %d (%s: %d)\n%s: %d\n%s: %02d:%02d" % [
 		Localization.text("score", SaveData.language),
 		score,
+		Localization.text("record", SaveData.language),
 		best_score,
 		Localization.text("kills", SaveData.language),
 		kills,
@@ -355,3 +366,26 @@ func show_game_over(score: int, kills: int, elapsed_seconds: float, best_score: 
 		floori(float(total_sec) / 60.0),
 		total_sec % 60
 	]
+
+
+func is_paused() -> bool:
+	return _pause_overlay.visible or _upgrade_overlay.visible or _gameover_overlay.visible
+
+
+func show_toast(text: String) -> void:
+	if _toast_box == null or text.is_empty():
+		return
+	var label := Label.new()
+	label.text = text
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.add_theme_font_size_override("font_size", 28)
+	label.add_theme_color_override("font_color", Color(1.0, 0.9, 0.45))
+	label.add_theme_color_override("font_outline_color", Color.BLACK)
+	label.add_theme_constant_override("outline_size", 6)
+	_toast_box.add_child(label)
+	var tw := label.create_tween()
+	tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	tw.tween_interval(1.6)
+	tw.tween_property(label, "modulate:a", 0.0, 0.4)
+	tw.tween_callback(label.queue_free)

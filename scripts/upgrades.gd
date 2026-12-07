@@ -80,22 +80,30 @@ const SYNERGY_DEFS: Array[Dictionary] = [
 	{
 		"id": "synergy_storm_volley",
 		"title": "СИНЕРГИЯ: Штормовой веер",
-		"desc": "Рикошет пули выпускает 2 доп. снаряда в стороны"
+		"title_en": "SYNERGY: Storm Volley",
+		"desc": "Рикошет пули выпускает 2 доп. снаряда в стороны",
+		"desc_en": "Ricochet bullets fire 2 extra projectiles sideways"
 	},
 	{
 		"id": "synergy_heavy_lance",
 		"title": "СИНЕРГИЯ: Пронзающий разряд",
-		"desc": "Пробивание усиливает урон следующих целей"
+		"title_en": "SYNERGY: Piercing Lance",
+		"desc": "Пробивание усиливает урон следующих целей",
+		"desc_en": "Piercing shots deal more damage to each next target"
 	},
 	{
 		"id": "synergy_vital_aegis",
 		"title": "СИНЕРГИЯ: Живой щит",
-		"desc": "Щит восстанавливается при регенерации"
+		"title_en": "SYNERGY: Living Aegis",
+		"desc": "Щит восстанавливается при регенерации",
+		"desc_en": "Regeneration also restores your shield"
 	},
 	{
 		"id": "synergy_star_crit",
 		"title": "СИНЕРГИЯ: Звёздный удар",
-		"desc": "Орбитали имеют шанс нанести критический урон"
+		"title_en": "SYNERGY: Star Strike",
+		"desc": "Орбитали имеют шанс нанести критический урон",
+		"desc_en": "Orbitals have a chance to deal critical damage"
 	}
 ]
 
@@ -103,10 +111,19 @@ const SYNERGY_DEFS: Array[Dictionary] = [
 func _rarity_for(id: String) -> Dictionary:
 	match id:
 		"shield", "regen", "orbitals", "crit_chance":
-			return {"id": "rare", "title": "Редкое" if SaveData.language == "ru" else "Rare"}
+			return {"id": "rare", "title": Localization.text("rarity_rare", SaveData.language)}
 		"ricochet", "pierce", "multishot":
-			return {"id": "legendary", "title": "Легендарное" if SaveData.language == "ru" else "Legendary"}
-	return {"id": "common", "title": "Обычное" if SaveData.language == "ru" else "Common"}
+			return {"id": "legendary", "title": Localization.text("rarity_legendary", SaveData.language)}
+	return {"id": "common", "title": Localization.text("rarity_common", SaveData.language)}
+
+
+func _localized_synergy(index: int) -> Dictionary:
+	var data := SYNERGY_DEFS[index].duplicate(true)
+	if SaveData.language == "en":
+		data["title"] = str(data.get("title_en", data.get("title", "")))
+		data["desc"] = str(data.get("desc_en", data.get("desc", "")))
+	data["rarity"] = {"id": "legendary", "title": Localization.text("rarity_legendary", SaveData.language)}
+	return data
 
 func get_available_upgrades(state: Dictionary) -> Array[Dictionary]:
 	SaveData.ensure()
@@ -181,14 +198,14 @@ func get_available_upgrades(state: Dictionary) -> Array[Dictionary]:
 		result.append(localized)
 
 	if not has_storm_volley and multishot >= MAX_MULTISHOT and ricochet >= MAX_RICOCHET:
-		result.append(SYNERGY_DEFS[0].duplicate(true))
+		result.append(_localized_synergy(0))
 
 	if not has_heavy_lance and pierce >= MAX_PIERCE and int(state.get("bullet_damage", 15)) >= 27:
-		result.append(SYNERGY_DEFS[1].duplicate(true))
+		result.append(_localized_synergy(1))
 	if not has_vital_aegis and shield >= MAX_SHIELD and regen >= MAX_REGEN:
-		result.append(SYNERGY_DEFS[2].duplicate(true))
+		result.append(_localized_synergy(2))
 	if not has_star_crit and orbitals >= MAX_ORBITALS and crit_chance >= 3:
-		result.append(SYNERGY_DEFS[3].duplicate(true))
+		result.append(_localized_synergy(3))
 
 	return result
 

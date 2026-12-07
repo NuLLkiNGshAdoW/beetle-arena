@@ -3,6 +3,7 @@ extends Control
 const Sfx = preload("res://scripts/sfx.gd")
 const SaveData = preload("res://scripts/save_data.gd")
 const Localization = preload("res://scripts/localization.gd")
+const PlayerClasses = preload("res://scripts/player_classes.gd")
 
 const GAME_SCENE := "res://main.tscn"
 
@@ -11,6 +12,7 @@ var _records_panel: Control
 var _settings_panel: Control
 var _shop_panel: Control
 var _achievements_panel: Control
+var _classes_panel: Control
 var _achievements_label: Label
 var _records_label: Label
 var _sound_btn: Button
@@ -29,6 +31,9 @@ var _reset_pending_slot := 0
 var _language_label: Label
 var _language_buttons: Dictionary = {}
 var _challenge_label: Label
+var _class_main_button: Button
+var _class_label: Label
+var _class_buttons: Dictionary = {}
 
 
 func _ready() -> void:
@@ -65,6 +70,10 @@ func _build_menu() -> void:
 	_challenge_label = _make_label("", 28)
 	_challenge_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	main_box.add_child(_challenge_label)
+
+	_class_main_button = _make_button("", Vector2(480, 84), 32)
+	_class_main_button.pressed.connect(_show_classes)
+	main_box.add_child(_class_main_button)
 
 	var play := _make_button(Localization.text("play", SaveData.language), Vector2(480, 130), 54)
 	play.pressed.connect(_on_play)
@@ -164,6 +173,7 @@ func _build_menu() -> void:
 	_build_shop()
 	_build_achievements()
 	_build_profiles()
+	_build_classes()
 
 
 func _build_shop() -> void:
@@ -179,16 +189,8 @@ func _build_shop() -> void:
 	_coins_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	shop_box.add_child(_coins_label)
 
-	var upgrades := [
-		{"id": "max_hp", "title": "Макс. HP", "desc": "+10 HP за уровень"},
-		{"id": "start_damage", "title": "Стартовый урон", "desc": "+2 урона за уровень"},
-		{"id": "start_speed", "title": "Стартовая скорость", "desc": "+8 скорости за уровень"},
-		{"id": "start_magnet", "title": "Стартовый магнит", "desc": "+20 радиуса за уровень"},
-	]
-
-	for item in upgrades:
-		var id := str(item["id"])
-		var button := _make_button("", Vector2(520, 82), 28)
+	for id in ["max_hp", "start_damage", "start_speed", "start_magnet"]:
+		var button := _make_button("", Vector2(520, 94), 28)
 		button.pressed.connect(_purchase.bind(id))
 		shop_box.add_child(button)
 		_shop_buttons[id] = button
@@ -246,6 +248,32 @@ func _build_profiles() -> void:
 	box.add_child(back)
 
 
+func _build_classes() -> void:
+	_classes_panel = _make_center_panel()
+	var box := _classes_panel.get_child(0).get_child(0) as VBoxContainer
+	box.add_theme_constant_override("separation", 16)
+
+	var title := _make_label(Localization.text("class_title", SaveData.language), 58)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(title)
+
+	_class_label = _make_label(Localization.text("class_hint", SaveData.language), 26)
+	_class_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_class_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_class_label.custom_minimum_size = Vector2(560, 0)
+	box.add_child(_class_label)
+
+	for id in SaveData.CLASS_IDS:
+		var button := _make_button("", Vector2(560, 132), 30)
+		button.pressed.connect(_select_class.bind(id))
+		box.add_child(button)
+		_class_buttons[id] = button
+
+	var back := _make_button(Localization.text("back", SaveData.language), Vector2(400, 90), 36)
+	back.pressed.connect(_show_main)
+	box.add_child(back)
+
+
 func _make_center_panel() -> Control:
 	var root := Control.new()
 	add_child(root)
@@ -277,71 +305,89 @@ func _make_label(text: String, font_size: int) -> Label:
 	return label
 
 
+func _hide_panels() -> void:
+	for panel in [_main_panel, _records_panel, _settings_panel, _shop_panel, _achievements_panel, _profiles_panel, _classes_panel]:
+		if panel != null:
+			panel.visible = false
+
+
 func _show_main() -> void:
+	_hide_panels()
 	_main_panel.visible = true
-	_records_panel.visible = false
-	_settings_panel.visible = false
-	_shop_panel.visible = false
-	_achievements_panel.visible = false
-	_profiles_panel.visible = false
 	_refresh_challenge()
+	_refresh_class_button()
 
 
 func _show_records() -> void:
-	var records_text := "Лучшее время: %s\nБольше всего убито: %d\nМакс. уровень: %d\nИгр сыграно: %d\nВсего жуков убито: %d"
-	if SaveData.language == "en":
-		records_text = "Best time: %s\nMost kills: %d\nMax level: %d\nGames: %d\nTotal beetles defeated: %d"
-	_records_label.text = records_text % [
-		SaveData.fmt_time(SaveData.best_time),
-		SaveData.best_kills,
-		SaveData.best_level,
-		SaveData.games,
-		SaveData.total_kills,
-	]
-	_main_panel.visible = false
+	_refresh_records()
+	_hide_panels()
 	_records_panel.visible = true
-	_shop_panel.visible = false
-	_achievements_panel.visible = false
-	_profiles_panel.visible = false
 
 
 func _show_settings() -> void:
 	_refresh_settings()
-	_main_panel.visible = false
+	_hide_panels()
 	_settings_panel.visible = true
-	_shop_panel.visible = false
-	_achievements_panel.visible = false
-	_profiles_panel.visible = false
 
 
 func _show_shop() -> void:
 	_refresh_shop()
-	_main_panel.visible = false
-	_records_panel.visible = false
-	_settings_panel.visible = false
+	_hide_panels()
 	_shop_panel.visible = true
-	_achievements_panel.visible = false
-	_profiles_panel.visible = false
 
 
 func _show_achievements() -> void:
 	_refresh_achievements()
-	_main_panel.visible = false
-	_records_panel.visible = false
-	_settings_panel.visible = false
-	_shop_panel.visible = false
+	_hide_panels()
 	_achievements_panel.visible = true
-	_profiles_panel.visible = false
 
 
 func _show_profiles() -> void:
 	_refresh_profiles()
-	_main_panel.visible = false
-	_records_panel.visible = false
-	_settings_panel.visible = false
-	_shop_panel.visible = false
-	_achievements_panel.visible = false
+	_hide_panels()
 	_profiles_panel.visible = true
+
+
+func _show_classes() -> void:
+	_refresh_classes()
+	_hide_panels()
+	_classes_panel.visible = true
+
+
+func _refresh_records() -> void:
+	var lines: Array[String] = [
+		"%s: %s" % [Localization.text("best_time", SaveData.language), SaveData.fmt_time(SaveData.best_time)],
+		"%s: %d" % [Localization.text("most_kills", SaveData.language), SaveData.best_kills],
+		"%s: %d" % [Localization.text("max_level", SaveData.language), SaveData.best_level],
+		"%s: %d" % [Localization.text("games_played", SaveData.language), SaveData.games],
+		"%s: %d" % [Localization.text("total_kills", SaveData.language), SaveData.total_kills],
+	]
+	_records_label.text = "\n".join(lines)
+
+
+func _refresh_class_button() -> void:
+	if _class_main_button == null:
+		return
+	var data := PlayerClasses.get_localized(SaveData.selected_class, SaveData.language)
+	_class_main_button.text = "%s: %s" % [Localization.text("class", SaveData.language), str(data.get("name", ""))]
+
+
+func _refresh_classes() -> void:
+	for id in _class_buttons.keys():
+		var button: Button = _class_buttons[id]
+		var data := PlayerClasses.get_localized(str(id), SaveData.language)
+		var active_suffix := "  — " + Localization.text("active", SaveData.language) if str(id) == SaveData.selected_class else ""
+		button.text = "%s%s\n%s" % [str(data.get("name", "")), active_suffix, str(data.get("desc", ""))]
+		button.disabled = str(id) == SaveData.selected_class
+
+
+func _select_class(class_id: String) -> void:
+	if class_id not in SaveData.CLASS_IDS:
+		return
+	SaveData.selected_class = class_id
+	SaveData.save()
+	_refresh_classes()
+	Sfx.play("click")
 
 
 func _refresh_challenge() -> void:
@@ -395,53 +441,27 @@ func _select_profile(slot: int) -> void:
 
 
 func _refresh_achievements() -> void:
-	var definitions := {
-		"survive_5m": "Выжить 5 минут",
-		"kill_100": "Уничтожить 100 жуков",
-		"boss_slayer": "Убить босса",
-		"first_purchase": "Купить первое улучшение",
-		"collector": "Получить суммарно 500 монет",
-	}
-	if SaveData.language == "en":
-		definitions = {
-			"survive_5m": "Survive 5 minutes",
-			"kill_100": "Defeat 100 beetles",
-			"boss_slayer": "Defeat a boss",
-			"first_purchase": "Buy the first upgrade",
-			"collector": "Earn 500 coins in total",
-		}
 	var lines: Array[String] = []
-	for id in definitions.keys():
+	for id in ["survive_5m", "kill_100", "boss_slayer", "first_purchase", "collector"]:
 		var status := Localization.text("unlocked", SaveData.language) if SaveData.is_achievement_unlocked(id) else Localization.text("locked", SaveData.language)
-		lines.append("%s — %s" % [definitions[id], status])
+		lines.append("%s — %s" % [Localization.text("ach_" + id, SaveData.language), status])
 	_achievements_label.text = "\n".join(lines)
 
 
 func _refresh_shop() -> void:
 	_coins_label.text = "%s: %d" % [Localization.text("coins", SaveData.language), SaveData.coins]
-	var names := {
-		"max_hp": "Макс. HP",
-		"start_damage": "Стартовый урон",
-		"start_speed": "Стартовая скорость",
-		"start_magnet": "Стартовый магнит",
-	}
-	if SaveData.language == "en":
-		names = {
-			"max_hp": "Max HP",
-			"start_damage": "Starting damage",
-			"start_speed": "Starting speed",
-			"start_magnet": "Starting magnet",
-		}
-	for id in names.keys():
+	for id in ["max_hp", "start_damage", "start_speed", "start_magnet"]:
 		var button: Button = _shop_buttons[id]
+		var title := Localization.text("up_" + id, SaveData.language)
+		button.tooltip_text = Localization.text("up_" + id + "_desc", SaveData.language)
 		var level := SaveData.get_upgrade_level(id)
 		if level >= 10:
 			var maximum_text := Localization.text("maximum", SaveData.language)
-			button.text = "%s: %d/10\n%s" % [names[id], level, maximum_text]
+			button.text = "%s: %d/10\n%s" % [title, level, maximum_text]
 			button.disabled = true
 		else:
-			var purchase_text := "Купить за %d монет" if SaveData.language == "ru" else "Buy for %d coins"
-			button.text = ("%s: %d/10\n" + purchase_text) % [names[id], level, SaveData.get_upgrade_cost(id)]
+			var purchase_text := Localization.text("buy_for", SaveData.language)
+			button.text = ("%s: %d/10\n" + purchase_text) % [title, level, SaveData.get_upgrade_cost(id)]
 			button.disabled = SaveData.coins < SaveData.get_upgrade_cost(id)
 
 
@@ -513,12 +533,13 @@ func _toggle_vibration() -> void:
 
 
 func _on_play() -> void:
+	SaveData.flush()
 	get_tree().change_scene_to_file(GAME_SCENE)
 
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		if _records_panel.visible or _settings_panel.visible or _shop_panel.visible or _achievements_panel.visible or _profiles_panel.visible:
+		if _records_panel.visible or _settings_panel.visible or _shop_panel.visible or _achievements_panel.visible or _profiles_panel.visible or _classes_panel.visible:
 			_show_main()
 		else:
 			get_tree().quit()
