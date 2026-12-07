@@ -194,10 +194,13 @@ func _physics_process(delta: float) -> void:
 		elif kind == Kind.BOSS:
 			desired_vel = dir * move_speed
 			if _attack_timer <= 0.0:
-				if _boss_pattern_index % 2 == 0:
+				var pattern := _boss_pattern_index % 3
+				if pattern == 0:
 					_start_telegraph(TelegraphState.CHARGING_DASH, dir, 0.52)
-				else:
+				elif pattern == 1:
 					_start_telegraph(TelegraphState.AIMING_ACID, dir, 0.48)
+				else:
+					_start_telegraph(TelegraphState.AIMING_ACID, dir, 0.62)
 				_boss_pattern_index += 1
 		else:
 			desired_vel = dir * move_speed
@@ -223,7 +226,9 @@ func _execute_telegraphed_attack() -> void:
 
 	if executed_state == TelegraphState.AIMING_ACID:
 		if kind == Kind.BOSS:
-			var spread_angles := [-0.36, -0.18, 0.0, 0.18, 0.36]
+			var spread_angles: Array[float] = [-0.36, -0.18, 0.0, 0.18, 0.36]
+			if _boss_pattern_index % 3 == 0:
+				spread_angles = [-0.48, -0.24, 0.0, 0.24, 0.48]
 			for angle_offset in spread_angles:
 				var shot_dir := _telegraph_dir.rotated(angle_offset)
 				acid_shot_requested.emit(global_position + shot_dir * (radius + 6.0), shot_dir, 20, true)

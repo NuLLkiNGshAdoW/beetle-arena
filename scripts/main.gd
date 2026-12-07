@@ -245,6 +245,7 @@ func _on_boss_spawned(boss: Node) -> void:
 func _on_boss_defeated(_pos: Vector2, _xp: int) -> void:
 	var unlocked := SaveData.check_achievements({"boss": true})
 	_achievement_notifications.append_array(unlocked)
+	hud.hide_boss_bar()
 
 
 func _on_boss_damaged(current_hp: int, max_hp: int, _kind: int, boss: Node) -> void:

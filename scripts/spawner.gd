@@ -55,7 +55,8 @@ func _process(delta: float) -> void:
 	# Босс каждые 2 минуты забега
 	if minutes >= _next_boss_minute:
 		_next_boss_minute += boss_interval_minutes
-		spawn_boss()
+		if get_tree().get_nodes_in_group("bosses").is_empty():
+			spawn_boss()
 
 	# Спавн опасных зон на арене
 	_hazard_timer -= delta
