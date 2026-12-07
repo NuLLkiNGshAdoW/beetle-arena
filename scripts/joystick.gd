@@ -16,8 +16,18 @@ var _active: bool = false
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_preset(Control.PRESET_FULL_RECT)
-	_base_pos = Vector2(150.0, 1080.0)
+	_update_base_position()
 	queue_redraw()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_RESIZED:
+		_update_base_position()
+
+
+func _update_base_position() -> void:
+	var view := get_viewport_rect().size
+	_base_pos = Vector2(150.0, maxf(view.y - 200.0, 320.0))
 
 func get_direction() -> Vector2:
 	return _direction
@@ -59,7 +69,7 @@ func _is_point_blocked_by_hud(screen_pos: Vector2) -> bool:
 	if hovered != null and hovered != self and hovered.visible:
 		if hovered.mouse_filter == Control.MOUSE_FILTER_STOP:
 			return true
-	if screen_pos.y < 140.0:
+	if screen_pos.y < 180.0:
 		return true
 	return false
 

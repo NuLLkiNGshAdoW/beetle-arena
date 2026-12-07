@@ -125,7 +125,11 @@ func _build_ui() -> void:
 	_upgrade_overlay.add_child(up_center)
 
 	var up_panel := PanelContainer.new()
-	up_panel.custom_minimum_size = Vector2(620, 440)
+	var viewport_size := get_viewport().get_visible_rect().size
+	up_panel.custom_minimum_size = Vector2(
+		minf(620.0, viewport_size.x - 40.0),
+		minf(440.0, viewport_size.y * 0.62)
+	)
 	up_center.add_child(up_panel)
 
 	var up_margin := MarginContainer.new()
@@ -145,7 +149,7 @@ func _build_ui() -> void:
 	_pause_overlay.add_child(p_center)
 
 	var p_vbox := VBoxContainer.new()
-	p_vbox.custom_minimum_size = Vector2(420, 0)
+	p_vbox.custom_minimum_size = Vector2(minf(420.0, get_viewport().get_visible_rect().size.x - 40.0), 0)
 	p_vbox.add_theme_constant_override("separation", 16)
 	p_center.add_child(p_vbox)
 
@@ -184,7 +188,7 @@ func _build_ui() -> void:
 	_gameover_overlay.add_child(g_center)
 
 	var g_vbox := VBoxContainer.new()
-	g_vbox.custom_minimum_size = Vector2(460, 0)
+	g_vbox.custom_minimum_size = Vector2(minf(460.0, get_viewport().get_visible_rect().size.x - 40.0), 0)
 	g_vbox.add_theme_constant_override("separation", 16)
 	g_center.add_child(g_vbox)
 
