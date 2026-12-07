@@ -232,10 +232,10 @@ static func fmt_time(time: float) -> String:
 static func get_difficulty_name(id: String = difficulty) -> String:
 	match id:
 		"easy":
-			return "Легкая"
+			return "Легкая" if language == "ru" else "Easy"
 		"hard":
-			return "Хардкор"
-	return "Обычная"
+			return "Хардкор" if language == "ru" else "Hardcore"
+	return "Обычная" if language == "ru" else "Normal"
 
 
 static func get_difficulty_multipliers() -> Dictionary:
@@ -250,10 +250,10 @@ static func get_difficulty_multipliers() -> Dictionary:
 static func get_quality_name(id: String = quality) -> String:
 	match id:
 		"low":
-			return "Низкое"
+			return "Низкое" if language == "ru" else "Low"
 		"high":
-			return "Высокое"
-	return "Среднее"
+			return "Высокое" if language == "ru" else "High"
+	return "Среднее" if language == "ru" else "Medium"
 
 
 static func apply_quality() -> void:

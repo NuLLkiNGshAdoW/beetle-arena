@@ -1,5 +1,8 @@
 extends CanvasLayer
 
+const SaveData = preload("res://scripts/save_data.gd")
+const Localization = preload("res://scripts/localization.gd")
+
 signal upgrade_chosen(id: String)
 signal pause_pressed
 signal resume_pressed
@@ -63,7 +66,7 @@ func _build_ui() -> void:
 	top_vbox.add_child(row1)
 
 	_score_label = Label.new()
-	_score_label.text = "Очки: 0"
+	_score_label.text = Localization.text("score", SaveData.language) + ": 0"
 	_score_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row1.add_child(_score_label)
 
@@ -107,7 +110,7 @@ func _build_ui() -> void:
 	_boss_panel.add_child(boss_vbox)
 
 	_boss_name_label = Label.new()
-	_boss_name_label.text = "БОСС"
+	_boss_name_label.text = Localization.text("boss", SaveData.language)
 	_boss_name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	boss_vbox.add_child(_boss_name_label)
 
@@ -147,18 +150,18 @@ func _build_ui() -> void:
 	p_center.add_child(p_vbox)
 
 	var p_title := Label.new()
-	p_title.text = "ПАУЗА"
+	p_title.text = Localization.text("pause", SaveData.language)
 	p_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	p_vbox.add_child(p_title)
 
 	var btn_resume := Button.new()
-	btn_resume.text = "Продолжить"
+	btn_resume.text = Localization.text("resume", SaveData.language)
 	btn_resume.custom_minimum_size = Vector2(0, 64)
 	btn_resume.pressed.connect(_on_resume_button_pressed)
 	p_vbox.add_child(btn_resume)
 
 	var btn_restart_p := Button.new()
-	btn_restart_p.text = "Заново"
+	btn_restart_p.text = Localization.text("restart", SaveData.language)
 	btn_restart_p.custom_minimum_size = Vector2(0, 64)
 	btn_restart_p.pressed.connect(func() -> void:
 		get_tree().paused = false
@@ -167,7 +170,7 @@ func _build_ui() -> void:
 	p_vbox.add_child(btn_restart_p)
 
 	var btn_menu_p := Button.new()
-	btn_menu_p.text = "В меню"
+	btn_menu_p.text = Localization.text("menu", SaveData.language)
 	btn_menu_p.custom_minimum_size = Vector2(0, 64)
 	btn_menu_p.pressed.connect(func() -> void:
 		get_tree().paused = false
@@ -186,7 +189,7 @@ func _build_ui() -> void:
 	g_center.add_child(g_vbox)
 
 	var g_title := Label.new()
-	g_title.text = "ИГРА ОКОНЧЕНА"
+	g_title.text = Localization.text("game_over", SaveData.language)
 	g_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	g_vbox.add_child(g_title)
 
@@ -195,7 +198,7 @@ func _build_ui() -> void:
 	g_vbox.add_child(_gameover_stats)
 
 	var btn_restart_g := Button.new()
-	btn_restart_g.text = "Играть снова"
+	btn_restart_g.text = Localization.text("replay", SaveData.language)
 	btn_restart_g.custom_minimum_size = Vector2(0, 68)
 	btn_restart_g.pressed.connect(func() -> void:
 		get_tree().paused = false
@@ -204,7 +207,7 @@ func _build_ui() -> void:
 	g_vbox.add_child(btn_restart_g)
 
 	var btn_menu_g := Button.new()
-	btn_menu_g.text = "В меню"
+	btn_menu_g.text = Localization.text("menu", SaveData.language)
 	btn_menu_g.custom_minimum_size = Vector2(0, 68)
 	btn_menu_g.pressed.connect(func() -> void:
 		get_tree().paused = false
@@ -230,7 +233,7 @@ func update_xp(current_xp: int, next_level_xp: int) -> void:
 	_xp_bar.value = clampi(current_xp, 0, next_level_xp)
 
 func update_score_and_time(score: int, elapsed_seconds: float) -> void:
-	_score_label.text = "Очки: %d" % score
+	_score_label.text = "%s: %d" % [Localization.text("score", SaveData.language), score]
 	var total_sec := int(floor(elapsed_seconds))
 	var mins := floori(float(total_sec) / 60.0)
 	var secs := total_sec % 60
@@ -242,7 +245,13 @@ func update_combo(count: int, multiplier: float, timer_ratio: float) -> void:
 		return
 	_combo_label.visible = true
 	var timer_percent := maxi(0, mini(100, int(round(timer_ratio * 100.0))))
-	_combo_label.text = "Комбо x%d  Очки x%.1f  %d%%" % [count, multiplier, timer_percent]
+	_combo_label.text = "%s x%d  %s x%.1f  %d%%" % [
+		Localization.text("combo", SaveData.language),
+		count,
+		Localization.text("score", SaveData.language),
+		multiplier,
+		timer_percent,
+	]
 
 func show_boss_bar(boss_name: String, current_hp: int, max_hp: int) -> void:
 	_boss_panel.visible = true
@@ -264,7 +273,7 @@ func show_upgrade_choices(choices: Array[Dictionary]) -> void:
 		child.queue_free()
 
 	var header := Label.new()
-	header.text = "НОВЫЙ УРОВЕНЬ — ВЫБЕРИ УЛУЧШЕНИЕ"
+	header.text = Localization.text("level_up", SaveData.language)
 	header.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_upgrade_box.add_child(header)
 
@@ -320,10 +329,13 @@ func show_game_over(score: int, kills: int, elapsed_seconds: float, best_score: 
 	get_tree().paused = true
 
 	var total_sec := int(floor(elapsed_seconds))
-	_gameover_stats.text = "Счёт: %d (Рекорд: %d)\nУничтожено жуков: %d\nВремя: %02d:%02d" % [
+	_gameover_stats.text = "%s: %d (Рекорд: %d)\n%s: %d\n%s: %02d:%02d" % [
+		Localization.text("score", SaveData.language),
 		score,
 		best_score,
+		Localization.text("kills", SaveData.language),
 		kills,
+		Localization.text("time", SaveData.language),
 		floori(float(total_sec) / 60.0),
 		total_sec % 60
 	]

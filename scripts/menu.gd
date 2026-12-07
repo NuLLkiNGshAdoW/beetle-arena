@@ -55,7 +55,7 @@ func _build_menu() -> void:
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	main_box.add_child(title)
 
-	var subtitle := _make_label("Выживай. Стреляй. Расти.", 30)
+	var subtitle := _make_label(Localization.text("subtitle", SaveData.language), 30)
 	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	main_box.add_child(subtitle)
 
@@ -86,20 +86,20 @@ func _build_menu() -> void:
 	_records_panel = _make_center_panel()
 	var records_box := _records_panel.get_child(0).get_child(0) as VBoxContainer
 	records_box.add_theme_constant_override("separation", 30)
-	var records_title := _make_label("РЕКОРДЫ", 64)
+	var records_title := _make_label(Localization.text("records_title", SaveData.language), 64)
 	records_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	records_box.add_child(records_title)
 	_records_label = _make_label("", 38)
 	_records_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	records_box.add_child(_records_label)
-	var records_back := _make_button("Назад", Vector2(400, 100), 38)
+	var records_back := _make_button(Localization.text("back", SaveData.language), Vector2(400, 100), 38)
 	records_back.pressed.connect(_show_main)
 	records_box.add_child(records_back)
 
 	_settings_panel = _make_center_panel()
 	var settings_box := _settings_panel.get_child(0).get_child(0) as VBoxContainer
 	settings_box.add_theme_constant_override("separation", 30)
-	var settings_title := _make_label("НАСТРОЙКИ", 64)
+	var settings_title := _make_label(Localization.text("settings_title", SaveData.language), 64)
 	settings_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	settings_box.add_child(settings_title)
 	_sound_btn = _make_button("", Vector2(480, 100), 38)
@@ -113,9 +113,9 @@ func _build_menu() -> void:
 	_difficulty_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	settings_box.add_child(_difficulty_label)
 	for item in [
-		{"id": "easy", "title": "Легкая"},
-		{"id": "normal", "title": "Обычная"},
-		{"id": "hard", "title": "Хардкор"},
+		{"id": "easy", "title": Localization.text("easy", SaveData.language)},
+		{"id": "normal", "title": Localization.text("normal", SaveData.language)},
+		{"id": "hard", "title": Localization.text("hard", SaveData.language)},
 	]:
 		var difficulty_id := str(item["id"])
 		var difficulty_button := _make_button(str(item["title"]), Vector2(480, 82), 34)
@@ -127,9 +127,9 @@ func _build_menu() -> void:
 	_quality_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	settings_box.add_child(_quality_label)
 	for item in [
-		{"id": "low", "title": "Качество: Низкое"},
-		{"id": "medium", "title": "Качество: Среднее"},
-		{"id": "high", "title": "Качество: Высокое"},
+		{"id": "low", "title": "%s: %s" % [Localization.text("quality", SaveData.language), Localization.text("low", SaveData.language)]},
+		{"id": "medium", "title": "%s: %s" % [Localization.text("quality", SaveData.language), Localization.text("medium", SaveData.language)]},
+		{"id": "high", "title": "%s: %s" % [Localization.text("quality", SaveData.language), Localization.text("high", SaveData.language)]},
 	]:
 		var quality_id := str(item["id"])
 		var quality_button := _make_button(str(item["title"]), Vector2(480, 82), 34)
@@ -150,7 +150,7 @@ func _build_menu() -> void:
 		settings_box.add_child(language_button)
 		_language_buttons[language_id] = language_button
 
-	var settings_back := _make_button("Назад", Vector2(400, 100), 38)
+	var settings_back := _make_button(Localization.text("back", SaveData.language), Vector2(400, 100), 38)
 	settings_back.pressed.connect(_show_main)
 	settings_box.add_child(settings_back)
 
@@ -164,7 +164,7 @@ func _build_shop() -> void:
 	var shop_box := _shop_panel.get_child(0).get_child(0) as VBoxContainer
 	shop_box.add_theme_constant_override("separation", 16)
 
-	var title := _make_label("МАГАЗИН", 58)
+	var title := _make_label(Localization.text("shop_title", SaveData.language), 58)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	shop_box.add_child(title)
 
@@ -186,7 +186,7 @@ func _build_shop() -> void:
 		shop_box.add_child(button)
 		_shop_buttons[id] = button
 
-	var back := _make_button("Назад", Vector2(400, 90), 36)
+	var back := _make_button(Localization.text("back", SaveData.language), Vector2(400, 90), 36)
 	back.pressed.connect(_show_main)
 	shop_box.add_child(back)
 
@@ -196,7 +196,7 @@ func _build_achievements() -> void:
 	var box := _achievements_panel.get_child(0).get_child(0) as VBoxContainer
 	box.add_theme_constant_override("separation", 20)
 
-	var title := _make_label("ДОСТИЖЕНИЯ", 58)
+	var title := _make_label(Localization.text("achievements_title", SaveData.language), 58)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(title)
 
@@ -206,7 +206,7 @@ func _build_achievements() -> void:
 	_achievements_label.custom_minimum_size = Vector2(620, 280)
 	box.add_child(_achievements_label)
 
-	var back := _make_button("Назад", Vector2(400, 90), 36)
+	var back := _make_button(Localization.text("back", SaveData.language), Vector2(400, 90), 36)
 	back.pressed.connect(_show_main)
 	box.add_child(back)
 
@@ -216,7 +216,7 @@ func _build_profiles() -> void:
 	var box := _profiles_panel.get_child(0).get_child(0) as VBoxContainer
 	box.add_theme_constant_override("separation", 16)
 
-	var title := _make_label("ПРОФИЛИ", 58)
+	var title := _make_label(Localization.text("profiles_title", SaveData.language), 58)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(title)
 	_profiles_label = _make_label("", 32)
@@ -230,7 +230,7 @@ func _build_profiles() -> void:
 		box.add_child(button)
 		_profile_buttons[slot_number] = button
 
-	var back := _make_button("Назад", Vector2(400, 90), 36)
+	var back := _make_button(Localization.text("back", SaveData.language), Vector2(400, 90), 36)
 	back.pressed.connect(_show_main)
 	box.add_child(back)
 
@@ -276,7 +276,10 @@ func _show_main() -> void:
 
 
 func _show_records() -> void:
-	_records_label.text = "Лучшее время: %s\nБольше всего убито: %d\nМакс. уровень: %d\nИгр сыграно: %d\nВсего жуков убито: %d" % [
+	var records_text := "Лучшее время: %s\nБольше всего убито: %d\nМакс. уровень: %d\nИгр сыграно: %d\nВсего жуков убито: %d"
+	if SaveData.language == "en":
+		records_text = "Best time: %s\nMost kills: %d\nMax level: %d\nGames: %d\nTotal beetles defeated: %d"
+	_records_label.text = records_text % [
 		SaveData.fmt_time(SaveData.best_time),
 		SaveData.best_kills,
 		SaveData.best_level,
@@ -330,11 +333,14 @@ func _show_profiles() -> void:
 
 
 func _refresh_profiles() -> void:
-	_profiles_label.text = "Активный профиль: %d" % SaveData.active_slot
+	var active_text := "Активный профиль" if SaveData.language == "ru" else "Active profile"
+	_profiles_label.text = "%s: %d" % [active_text, SaveData.active_slot]
 	for slot in 3:
 		var slot_number := slot + 1
 		var button: Button = _profile_buttons[slot_number]
-		button.text = "Слот %d%s" % [slot_number, "  — Активный" if slot_number == SaveData.active_slot else ""]
+		var slot_text := "Слот" if SaveData.language == "ru" else "Slot"
+		var active := "  — Активный" if SaveData.language == "ru" else "  — Active"
+		button.text = "%s %d%s" % [slot_text, slot_number, active if slot_number == SaveData.active_slot else ""]
 		button.disabled = slot_number == SaveData.active_slot
 
 
@@ -351,29 +357,46 @@ func _refresh_achievements() -> void:
 		"first_purchase": "Купить первое улучшение",
 		"collector": "Получить суммарно 500 монет",
 	}
+	if SaveData.language == "en":
+		definitions = {
+			"survive_5m": "Survive 5 minutes",
+			"kill_100": "Defeat 100 beetles",
+			"boss_slayer": "Defeat a boss",
+			"first_purchase": "Buy the first upgrade",
+			"collector": "Earn 500 coins in total",
+		}
 	var lines: Array[String] = []
 	for id in definitions.keys():
-		var status := "Получено" if SaveData.is_achievement_unlocked(id) else "Не получено"
+		var status := ("Получено" if SaveData.is_achievement_unlocked(id) else "Не получено") if SaveData.language == "ru" else ("Unlocked" if SaveData.is_achievement_unlocked(id) else "Locked")
 		lines.append("%s — %s" % [definitions[id], status])
 	_achievements_label.text = "\n".join(lines)
 
 
 func _refresh_shop() -> void:
-	_coins_label.text = "Монет: %d" % SaveData.coins
+	_coins_label.text = "%s: %d" % [Localization.text("coins", SaveData.language), SaveData.coins]
 	var names := {
 		"max_hp": "Макс. HP",
 		"start_damage": "Стартовый урон",
 		"start_speed": "Стартовая скорость",
 		"start_magnet": "Стартовый магнит",
 	}
+	if SaveData.language == "en":
+		names = {
+			"max_hp": "Max HP",
+			"start_damage": "Starting damage",
+			"start_speed": "Starting speed",
+			"start_magnet": "Starting magnet",
+		}
 	for id in names.keys():
 		var button: Button = _shop_buttons[id]
 		var level := SaveData.get_upgrade_level(id)
 		if level >= 10:
-			button.text = "%s: %d/10\nМаксимум" % [names[id], level]
+			var maximum_text := "Максимум" if SaveData.language == "ru" else "Maximum"
+			button.text = "%s: %d/10\n%s" % [names[id], level, maximum_text]
 			button.disabled = true
 		else:
-			button.text = "%s: %d/10\nКупить за %d монет" % [names[id], level, SaveData.get_upgrade_cost(id)]
+			var purchase_text := "Купить за %d монет" if SaveData.language == "ru" else "Buy for %d coins"
+			button.text = ("%s: %d/10\n" + purchase_text) % [names[id], level, SaveData.get_upgrade_cost(id)]
 			button.disabled = SaveData.coins < SaveData.get_upgrade_cost(id)
 
 
@@ -387,17 +410,19 @@ func _purchase(id: String) -> void:
 
 
 func _refresh_settings() -> void:
-	_sound_btn.text = "Звук: Вкл" if SaveData.sound_on else "Звук: Выкл"
-	_vib_btn.text = "Вибрация: Вкл" if SaveData.vibration_on else "Вибрация: Выкл"
-	_difficulty_label.text = "Сложность: " + SaveData.get_difficulty_name()
+	var on_text := Localization.text("on", SaveData.language)
+	var off_text := Localization.text("off", SaveData.language)
+	_sound_btn.text = "%s: %s" % [Localization.text("sound", SaveData.language), on_text if SaveData.sound_on else off_text]
+	_vib_btn.text = "%s: %s" % [Localization.text("vibration", SaveData.language), on_text if SaveData.vibration_on else off_text]
+	_difficulty_label.text = Localization.text("difficulty", SaveData.language) + ": " + SaveData.get_difficulty_name()
 	for id in _difficulty_buttons.keys():
 		var button: Button = _difficulty_buttons[id]
 		button.disabled = str(id) == SaveData.difficulty
-	_quality_label.text = "Графика: " + SaveData.get_quality_name()
+	_quality_label.text = Localization.text("quality", SaveData.language) + ": " + SaveData.get_quality_name()
 	for id in _quality_buttons.keys():
 		var button: Button = _quality_buttons[id]
 		button.disabled = str(id) == SaveData.quality
-	_language_label.text = "Язык: " + ("Русский" if SaveData.language == "ru" else "English")
+	_language_label.text = Localization.text("language", SaveData.language) + ": " + ("Русский" if SaveData.language == "ru" else "English")
 	for id in _language_buttons.keys():
 		var button: Button = _language_buttons[id]
 		button.disabled = str(id) == SaveData.language
@@ -425,7 +450,7 @@ func _set_language(id: String) -> void:
 		return
 	SaveData.language = id
 	SaveData.save()
-	_refresh_settings()
+	get_tree().reload_current_scene()
 
 
 func _toggle_sound() -> void:

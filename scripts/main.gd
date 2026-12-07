@@ -13,6 +13,7 @@ const Upgrades = preload("res://scripts/upgrades.gd")
 const Sfx = preload("res://scripts/sfx.gd")
 const SaveData = preload("res://scripts/save_data.gd")
 const ComboTracker = preload("res://scripts/combo_tracker.gd")
+const Localization = preload("res://scripts/localization.gd")
 
 const MENU_SCENE := "res://menu.tscn"
 
@@ -253,7 +254,7 @@ func _on_boss_defeated(_pos: Vector2, _xp: int) -> void:
 
 func _on_boss_damaged(current_hp: int, max_hp: int, _kind: int, boss: Node) -> void:
 	if boss != null and is_instance_valid(boss):
-		hud.show_boss_bar("БОСС ЖУКОВ", current_hp, max_hp)
+		hud.show_boss_bar(Localization.text("boss", SaveData.language), current_hp, max_hp)
 		if current_hp <= 0:
 			hud.hide_boss_bar()
 

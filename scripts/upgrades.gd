@@ -1,5 +1,8 @@
 extends Node
 
+const SaveData = preload("res://scripts/save_data.gd")
+const Localization = preload("res://scripts/localization.gd")
+
 signal upgrade_chosen(id: String)
 
 const MAX_MULTISHOT: int = 3
@@ -87,6 +90,7 @@ const SYNERGY_DEFS: Array[Dictionary] = [
 ]
 
 func get_available_upgrades(state: Dictionary) -> Array[Dictionary]:
+	SaveData.ensure()
 	var current_hp: int = int(state.get("hp", 100))
 	var max_hp: int = int(state.get("max_hp", 100))
 	var multishot: int = int(state.get("multishot", 1))
@@ -102,6 +106,40 @@ func get_available_upgrades(state: Dictionary) -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
 	for item in BASE_DEFS:
 		var id: String = str(item.get("id", ""))
+		var localized := item.duplicate(true)
+		var titles := {
+			"fire_rate": ["Скорострельность", "Fire rate"],
+			"move_speed": ["Ускорение", "Move speed"],
+			"bullet_damage": ["Мощные пули", "Powerful shots"],
+			"heal": ["Аптечка", "Medkit"],
+			"multishot": ["Веер пуль", "Multi-shot"],
+			"pierce": ["Пробивание", "Piercing"],
+			"magnet": ["Магнит", "Magnet"],
+			"ricochet": ["Рикошет", "Ricochet"],
+			"shield": ["Щит", "Shield"],
+			"regen": ["Регенерация", "Regeneration"],
+			"orbitals": ["Орбитали", "Orbitals"],
+			"crit_chance": ["Критический удар", "Critical chance"],
+		}
+		var descriptions := {
+			"fire_rate": ["Увеличивает скорость стрельбы", "Increases fire rate"],
+			"move_speed": ["Повышает скорость передвижения", "Increases movement speed"],
+			"bullet_damage": ["Увеличивает урон пуль", "Increases bullet damage"],
+			"heal": ["Восстанавливает здоровье", "Restores health"],
+			"multishot": ["Добавляет пулю в залп", "Adds another projectile"],
+			"pierce": ["Пули пронзают больше врагов", "Bullets pierce more enemies"],
+			"magnet": ["Увеличивает радиус притяжения", "Increases pickup radius"],
+			"ricochet": ["Пули отскакивают к врагам", "Bullets ricochet between enemies"],
+			"shield": ["Поглощает входящий урон", "Absorbs incoming damage"],
+			"regen": ["Восстанавливает здоровье со временем", "Restores health over time"],
+			"orbitals": ["Вращающиеся сферы атакуют врагов", "Orbiting spheres damage enemies"],
+			"crit_chance": ["Увеличивает шанс двойного урона", "Adds a chance for double damage"],
+		}
+		var index := 0 if SaveData.language == "ru" else 1
+		if titles.has(id):
+			localized["title"] = titles[id][index]
+		if descriptions.has(id):
+			localized["desc"] = descriptions[id][index]
 		if id == "heal" and current_hp >= max_hp:
 			continue
 		if id == "multishot" and multishot >= MAX_MULTISHOT:
@@ -118,7 +156,7 @@ func get_available_upgrades(state: Dictionary) -> Array[Dictionary]:
 			continue
 		if id == "crit_chance" and crit_chance >= MAX_CRIT_CHANCE:
 			continue
-		result.append(item.duplicate(true))
+		result.append(localized)
 
 	if not has_storm_volley and multishot >= MAX_MULTISHOT and ricochet >= MAX_RICOCHET:
 		result.append(SYNERGY_DEFS[0].duplicate(true))
