@@ -1,0 +1,9 @@
+# Godot 4
+.godot/
+.import/
+android/
+export_presets.cfg
+
+# OS and editor files
+.DS_Store
+Thumbs.db
