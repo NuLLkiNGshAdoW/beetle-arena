@@ -2,6 +2,7 @@ extends RefCounted
 
 const PATH := "user://save.cfg"
 const BACKUP_PATH := "user://save.cfg.backup"
+const LEGACY_PATH := "user://save.cfg"
 
 static var loaded := false
 static var best_time := 0.0
@@ -14,6 +15,7 @@ static var vibration_on := true
 static var difficulty := "normal"
 static var quality := "medium"
 static var language := "ru"
+static var active_slot := 1
 static var coins := 0
 static var upgrade_levels := {
 	"max_hp": 0,
@@ -39,16 +41,90 @@ const ACHIEVEMENT_REWARD := {
 }
 
 
+static func _slot_path(slot: int) -> String:
+	var safe_slot := maxi(1, mini(3, slot))
+	return "user://slot_%d.cfg" % safe_slot
+
+
+static func _slot_backup_path(slot: int) -> String:
+	var safe_slot := maxi(1, mini(3, slot))
+	return "user://slot_%d.cfg.backup" % safe_slot
+
+
+static func set_active_slot(slot: int) -> bool:
+	var safe_slot := maxi(1, mini(3, slot))
+	if safe_slot == active_slot:
+		return true
+	save()
+	active_slot = safe_slot
+	reset_runtime_values()
+	load_slot(safe_slot)
+	return true
+
+
+static func reset_runtime_values() -> void:
+	best_time = 0.0
+	best_kills = 0
+	best_level = 1
+	games = 0
+	total_kills = 0
+	coins = 0
+	coins_earned = 0
+	for id in upgrade_levels.keys():
+		upgrade_levels[id] = 0
+	for id in achievements.keys():
+		achievements[id] = false
+
+
+static func load_slot(slot: int) -> void:
+	reset_runtime_values()
+	var cfg := ConfigFile.new()
+	var err := cfg.load(_slot_path(slot))
+	if err != OK:
+		save()
+		return
+	best_time = float(cfg.get_value("records", "best_time", 0.0))
+	best_kills = int(cfg.get_value("records", "best_kills", 0))
+	best_level = int(cfg.get_value("records", "best_level", 1))
+	games = int(cfg.get_value("records", "games", 0))
+	total_kills = int(cfg.get_value("records", "total_kills", 0))
+	coins = maxi(0, int(cfg.get_value("meta", "coins", 0)))
+	coins_earned = maxi(0, int(cfg.get_value("meta", "coins_earned", 0)))
+	var saved_levels = cfg.get_value("meta", "upgrades", upgrade_levels)
+	if saved_levels is Dictionary:
+		for id in upgrade_levels.keys():
+			upgrade_levels[id] = maxi(0, mini(10, int(saved_levels.get(id, 0))))
+	var saved_achievements = cfg.get_value("meta", "achievements", achievements)
+	if saved_achievements is Dictionary:
+		for id in achievements.keys():
+			achievements[id] = bool(saved_achievements.get(id, false))
+
+
+static func reset_slot(slot: int) -> void:
+	var target := maxi(1, mini(3, slot))
+	var cfg := ConfigFile.new()
+	cfg.set_value("profile", "active_slot", active_slot)
+	cfg.save(_slot_path(target))
+	if target == active_slot:
+		reset_runtime_values()
+		save()
+
+
 static func ensure() -> void:
 	if loaded:
 		return
 	loaded = true
 	var cfg := ConfigFile.new()
-	var err := cfg.load(PATH)
+	var meta_cfg := ConfigFile.new()
+	if meta_cfg.load(LEGACY_PATH) == OK:
+		active_slot = maxi(1, mini(3, int(meta_cfg.get_value("profile", "active_slot", 1))))
+	var err := cfg.load(_slot_path(active_slot))
+	if err != OK and active_slot == 1:
+		err = cfg.load(LEGACY_PATH)
 	if err != OK:
 		_restore_backup()
 		cfg = ConfigFile.new()
-		err = cfg.load(PATH)
+		err = cfg.load(_slot_path(active_slot))
 	if err != OK:
 		return
 	best_time = float(cfg.get_value("records", "best_time", 0.0))
@@ -81,6 +157,7 @@ static func ensure() -> void:
 
 static func save() -> void:
 	var cfg := ConfigFile.new()
+	cfg.set_value("profile", "active_slot", active_slot)
 	cfg.set_value("records", "best_time", best_time)
 	cfg.set_value("records", "best_kills", best_kills)
 	cfg.set_value("records", "best_level", best_level)
@@ -95,17 +172,18 @@ static func save() -> void:
 	cfg.set_value("meta", "upgrades", upgrade_levels)
 	cfg.set_value("meta", "coins_earned", coins_earned)
 	cfg.set_value("meta", "achievements", achievements)
-	if cfg.save(PATH) == OK:
+	if cfg.save(_slot_path(active_slot)) == OK:
 		_create_backup()
 
 
 static func _create_backup() -> void:
-	if not FileAccess.file_exists(PATH):
+	var path := _slot_path(active_slot)
+	if not FileAccess.file_exists(path):
 		return
-	var source := FileAccess.open(PATH, FileAccess.READ)
+	var source := FileAccess.open(path, FileAccess.READ)
 	if source == null:
 		return
-	var backup := FileAccess.open(BACKUP_PATH, FileAccess.WRITE)
+	var backup := FileAccess.open(_slot_backup_path(active_slot), FileAccess.WRITE)
 	if backup == null:
 		source.close()
 		return
@@ -115,12 +193,14 @@ static func _create_backup() -> void:
 
 
 static func _restore_backup() -> void:
-	if not FileAccess.file_exists(BACKUP_PATH):
+	var path := _slot_path(active_slot)
+	var backup_path := _slot_backup_path(active_slot)
+	if not FileAccess.file_exists(backup_path):
 		return
-	var backup := FileAccess.open(BACKUP_PATH, FileAccess.READ)
+	var backup := FileAccess.open(backup_path, FileAccess.READ)
 	if backup == null:
 		return
-	var main := FileAccess.open(PATH, FileAccess.WRITE)
+	var main := FileAccess.open(path, FileAccess.WRITE)
 	if main == null:
 		backup.close()
 		return

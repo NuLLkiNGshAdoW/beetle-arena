@@ -21,7 +21,7 @@ var _shape: CollisionShape2D
 func _ready() -> void:
 	collision_layer = 4
 	collision_mask = 2
-	monitoring = true
+	set_deferred("monitoring", true)
 	monitorable = false
 
 	_shape = CollisionShape2D.new()
@@ -55,13 +55,16 @@ func configure(
 	ricochet_damage_scale = clampf(damage_mult, 0.2, 1.0)
 	rotation = velocity.angle() + PI * 0.5
 	_hit_ids.clear()
+	lifetime = 2.2
+	visible = true
+	monitoring = true
+	set_process(true)
 	queue_redraw()
 
 func _process(delta: float) -> void:
 	lifetime -= delta
 	if lifetime <= 0.0:
 		expired.emit(self)
-		queue_free()
 		return
 
 	global_position += velocity * delta
@@ -70,7 +73,6 @@ func _process(delta: float) -> void:
 	var half := float(ARENA_SCRIPT.HALF)
 	if absf(global_position.x) > half + 32.0 or absf(global_position.y) > half + 32.0:
 		expired.emit(self)
-		queue_free()
 		return
 
 	queue_redraw()
@@ -109,7 +111,12 @@ func _on_body_entered(body: Node) -> void:
 		return
 
 	expired.emit(self)
-	queue_free()
+
+
+func release_from_scene() -> void:
+	set_process(false)
+	visible = false
+	set_deferred("monitoring", false)
 
 func _find_ricochet_target(exclude_body: Node) -> Node2D:
 	var best_target: Node2D = null

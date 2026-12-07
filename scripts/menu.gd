@@ -2,6 +2,7 @@ extends Control
 
 const Sfx = preload("res://scripts/sfx.gd")
 const SaveData = preload("res://scripts/save_data.gd")
+const Localization = preload("res://scripts/localization.gd")
 
 const GAME_SCENE := "res://main.tscn"
 
@@ -20,6 +21,9 @@ var _difficulty_label: Label
 var _difficulty_buttons: Dictionary = {}
 var _quality_label: Label
 var _quality_buttons: Dictionary = {}
+var _profiles_panel: Control
+var _profiles_label: Label
+var _profile_buttons: Dictionary = {}
 var _language_label: Label
 var _language_buttons: Dictionary = {}
 
@@ -55,25 +59,29 @@ func _build_menu() -> void:
 	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	main_box.add_child(subtitle)
 
-	var play := _make_button("ИГРАТЬ", Vector2(480, 130), 54)
+	var play := _make_button(Localization.text("play", SaveData.language), Vector2(480, 130), 54)
 	play.pressed.connect(_on_play)
 	main_box.add_child(play)
 
-	var records := _make_button("Рекорды", Vector2(480, 100), 38)
+	var records := _make_button(Localization.text("records", SaveData.language), Vector2(480, 100), 38)
 	records.pressed.connect(_show_records)
 	main_box.add_child(records)
 
-	var shop := _make_button("Магазин", Vector2(480, 100), 38)
+	var shop := _make_button(Localization.text("shop", SaveData.language), Vector2(480, 100), 38)
 	shop.pressed.connect(_show_shop)
 	main_box.add_child(shop)
 
-	var achievements := _make_button("Достижения", Vector2(480, 100), 38)
+	var achievements := _make_button(Localization.text("achievements", SaveData.language), Vector2(480, 100), 38)
 	achievements.pressed.connect(_show_achievements)
 	main_box.add_child(achievements)
 
-	var settings := _make_button("Настройки", Vector2(480, 100), 38)
+	var settings := _make_button(Localization.text("settings", SaveData.language), Vector2(480, 100), 38)
 	settings.pressed.connect(_show_settings)
 	main_box.add_child(settings)
+
+	var profiles := _make_button(Localization.text("profiles", SaveData.language), Vector2(480, 100), 38)
+	profiles.pressed.connect(_show_profiles)
+	main_box.add_child(profiles)
 
 	_records_panel = _make_center_panel()
 	var records_box := _records_panel.get_child(0).get_child(0) as VBoxContainer
@@ -148,6 +156,7 @@ func _build_menu() -> void:
 
 	_build_shop()
 	_build_achievements()
+	_build_profiles()
 
 
 func _build_shop() -> void:
@@ -202,6 +211,30 @@ func _build_achievements() -> void:
 	box.add_child(back)
 
 
+func _build_profiles() -> void:
+	_profiles_panel = _make_center_panel()
+	var box := _profiles_panel.get_child(0).get_child(0) as VBoxContainer
+	box.add_theme_constant_override("separation", 16)
+
+	var title := _make_label("ПРОФИЛИ", 58)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(title)
+	_profiles_label = _make_label("", 32)
+	_profiles_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(_profiles_label)
+
+	for slot in 3:
+		var slot_number := slot + 1
+		var button := _make_button("", Vector2(520, 82), 30)
+		button.pressed.connect(_select_profile.bind(slot_number))
+		box.add_child(button)
+		_profile_buttons[slot_number] = button
+
+	var back := _make_button("Назад", Vector2(400, 90), 36)
+	back.pressed.connect(_show_main)
+	box.add_child(back)
+
+
 func _make_center_panel() -> Control:
 	var root := Control.new()
 	add_child(root)
@@ -239,6 +272,7 @@ func _show_main() -> void:
 	_settings_panel.visible = false
 	_shop_panel.visible = false
 	_achievements_panel.visible = false
+	_profiles_panel.visible = false
 
 
 func _show_records() -> void:
@@ -253,6 +287,7 @@ func _show_records() -> void:
 	_records_panel.visible = true
 	_shop_panel.visible = false
 	_achievements_panel.visible = false
+	_profiles_panel.visible = false
 
 
 func _show_settings() -> void:
@@ -261,6 +296,7 @@ func _show_settings() -> void:
 	_settings_panel.visible = true
 	_shop_panel.visible = false
 	_achievements_panel.visible = false
+	_profiles_panel.visible = false
 
 
 func _show_shop() -> void:
@@ -270,6 +306,7 @@ func _show_shop() -> void:
 	_settings_panel.visible = false
 	_shop_panel.visible = true
 	_achievements_panel.visible = false
+	_profiles_panel.visible = false
 
 
 func _show_achievements() -> void:
@@ -279,6 +316,31 @@ func _show_achievements() -> void:
 	_settings_panel.visible = false
 	_shop_panel.visible = false
 	_achievements_panel.visible = true
+	_profiles_panel.visible = false
+
+
+func _show_profiles() -> void:
+	_refresh_profiles()
+	_main_panel.visible = false
+	_records_panel.visible = false
+	_settings_panel.visible = false
+	_shop_panel.visible = false
+	_achievements_panel.visible = false
+	_profiles_panel.visible = true
+
+
+func _refresh_profiles() -> void:
+	_profiles_label.text = "Активный профиль: %d" % SaveData.active_slot
+	for slot in 3:
+		var slot_number := slot + 1
+		var button: Button = _profile_buttons[slot_number]
+		button.text = "Слот %d%s" % [slot_number, "  — Активный" if slot_number == SaveData.active_slot else ""]
+		button.disabled = slot_number == SaveData.active_slot
+
+
+func _select_profile(slot: int) -> void:
+	SaveData.set_active_slot(slot)
+	_refresh_profiles()
 
 
 func _refresh_achievements() -> void:
@@ -386,7 +448,7 @@ func _on_play() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		if _records_panel.visible or _settings_panel.visible or _shop_panel.visible or _achievements_panel.visible:
+		if _records_panel.visible or _settings_panel.visible or _shop_panel.visible or _achievements_panel.visible or _profiles_panel.visible:
 			_show_main()
 		else:
 			get_tree().quit()

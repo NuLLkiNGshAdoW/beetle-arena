@@ -36,6 +36,8 @@ var _choosing := false
 var _earned_coins := 0
 var _achievement_notifications: Array[String] = []
 var combo_tracker
+var _bullet_pool: Array[Node] = []
+const BULLET_POOL_LIMIT := 128
 
 
 func _ready() -> void:
@@ -117,7 +119,13 @@ func _on_player_shoot_requested(origin: Vector2, direction: Vector2) -> void:
 	for i in spread_count:
 		var spread_index := i - (spread_count - 1) * 0.5
 		var bullet_dir := direction.rotated(spread_step * spread_index)
-		var bullet := Bullet.new()
+		var bullet
+		var is_new := false
+		if _bullet_pool.is_empty():
+			bullet = Bullet.new()
+			is_new = true
+		else:
+			bullet = _bullet_pool.pop_back()
 		bullet.configure(
 			origin,
 			bullet_dir,
@@ -128,10 +136,28 @@ func _on_player_shoot_requested(origin: Vector2, direction: Vector2) -> void:
 			260.0,
 			0.75
 		)
-		bullet.enemy_hit.connect(_on_bullet_enemy_hit)
-		bullet.expired.connect(func(_bullet: Node) -> void: pass)
+		if is_new:
+			bullet.enemy_hit.connect(_on_bullet_enemy_hit)
+			bullet.expired.connect(_on_bullet_expired)
 		bullets_root.add_child(bullet)
 	Sfx.play("shoot")
+
+
+func _on_bullet_expired(bullet: Node) -> void:
+	if bullet == null or not is_instance_valid(bullet):
+		return
+	call_deferred("_release_bullet_to_pool", bullet)
+
+
+func _release_bullet_to_pool(bullet: Node) -> void:
+	if bullet.has_method("release_from_scene"):
+		bullet.release_from_scene()
+	if _bullet_pool.size() < BULLET_POOL_LIMIT:
+		if bullet.get_parent() == bullets_root:
+			bullets_root.remove_child(bullet)
+		_bullet_pool.append(bullet)
+	else:
+		bullet.queue_free()
 
 
 func _on_bullet_enemy_hit(enemy: Node, damage: int, _hit_pos: Vector2, _bounces_left: int) -> void:
