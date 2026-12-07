@@ -21,6 +21,7 @@ var lifetime: float = 2.2
 
 var _hit_ids: Dictionary = {}
 var _shape: CollisionShape2D
+var _spent: bool = false
 
 func _ready() -> void:
 	collision_layer = 4
@@ -64,15 +65,18 @@ func configure(
 	rotation = velocity.angle() + PI * 0.5
 	_hit_ids.clear()
 	lifetime = 2.2
+	_spent = false
 	visible = true
 	monitoring = true
 	set_process(true)
 	queue_redraw()
 
 func _process(delta: float) -> void:
+	if _spent:
+		return
 	lifetime -= delta
 	if lifetime <= 0.0:
-		expired.emit(self)
+		_expire()
 		return
 
 	global_position += velocity * delta
@@ -80,12 +84,21 @@ func _process(delta: float) -> void:
 
 	var half := float(ARENA_SCRIPT.HALF)
 	if absf(global_position.x) > half + 32.0 or absf(global_position.y) > half + 32.0:
-		expired.emit(self)
+		_expire()
 		return
 
 	queue_redraw()
 
+func _expire() -> void:
+	if _spent:
+		return
+	_spent = true
+	set_process(false)
+	expired.emit(self)
+
 func _on_body_entered(body: Node) -> void:
+	if _spent:
+		return
 	if body == null or not is_instance_valid(body):
 		return
 	if not body.is_in_group("enemies"):
@@ -125,10 +138,11 @@ func _on_body_entered(body: Node) -> void:
 		queue_redraw()
 		return
 
-	expired.emit(self)
+	_expire()
 
 
 func release_from_scene() -> void:
+	_spent = true
 	set_process(false)
 	visible = false
 	set_deferred("monitoring", false)

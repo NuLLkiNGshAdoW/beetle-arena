@@ -187,16 +187,19 @@ func _spawn_bullet(
 
 
 func _on_bullet_split_requested(origin: Vector2, direction: Vector2, damage: int, _speed: float) -> void:
-	_spawn_bullet(origin + direction * 12.0, direction, damage, 0, 0, false, false)
+	# Сигнал приходит из физического колбэка bullet.gd, поэтому добавляем снаряд отложенно.
+	call_deferred("_spawn_bullet", origin + direction * 12.0, direction, damage, 0, 0, false, false)
 
 
 func _on_bullet_expired(bullet: Node) -> void:
-	if bullet == null or not is_instance_valid(bullet):
+	if bullet == null or not is_instance_valid(bullet) or _bullet_pool.has(bullet):
 		return
 	call_deferred("_release_bullet_to_pool", bullet)
 
 
 func _release_bullet_to_pool(bullet: Node) -> void:
+	if bullet == null or not is_instance_valid(bullet) or _bullet_pool.has(bullet):
+		return
 	if bullet.has_method("release_from_scene"):
 		bullet.release_from_scene()
 	if _bullet_pool.size() < bullet_pool_limit:

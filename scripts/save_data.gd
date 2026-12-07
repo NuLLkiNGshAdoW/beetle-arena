@@ -1,8 +1,8 @@
 extends RefCounted
 
-const PATH := "user://save.cfg"
-const BACKUP_PATH := "user://save.cfg.backup"
 const LEGACY_PATH := "user://save.cfg"
+const META_PATH := "user://meta.cfg"
+const META_BACKUP_PATH := "user://meta.cfg.backup"
 
 static var loaded := false
 static var best_time := 0.0
@@ -69,6 +69,7 @@ static func set_active_slot(slot: int) -> bool:
 	active_slot = safe_slot
 	reset_runtime_values()
 	load_slot(safe_slot)
+	save()
 	return true
 
 
@@ -95,9 +96,95 @@ static func load_slot(slot: int) -> void:
 	reset_runtime_values()
 	var cfg := ConfigFile.new()
 	var err := cfg.load(_slot_path(slot))
-	if err != OK:
-		save()
+	if err != OK or not _is_valid_save(cfg):
+		_restore_backup(slot)
+		cfg = ConfigFile.new()
+		err = cfg.load(_slot_path(slot))
+		if err == OK and not _is_valid_save(cfg):
+			err = FAILED
+	if err == OK:
+		_apply_progress(cfg)
+	else:
+		save(false)
+
+
+static func reset_slot(slot: int) -> void:
+	var target := maxi(1, mini(3, slot))
+	var target_path := _slot_path(target)
+	_copy_file(target_path, _slot_backup_path(target))
+	var cfg := ConfigFile.new()
+	cfg.set_value("profile", "active_slot", target)
+	cfg.save(target_path)
+	if target == active_slot:
+		reset_runtime_values()
+		save(false)
+
+
+static func ensure() -> void:
+	if loaded:
 		return
+	loaded = true
+
+	var meta := ConfigFile.new()
+	var meta_loaded := meta.load(META_PATH) == OK
+	if not meta_loaded and FileAccess.file_exists(META_BACKUP_PATH):
+		meta = ConfigFile.new()
+		meta_loaded = meta.load(META_BACKUP_PATH) == OK
+
+	var needs_save := false
+	if meta_loaded:
+		active_slot = maxi(1, mini(3, int(meta.get_value("profile", "active_slot", 1))))
+		_apply_settings(meta)
+	else:
+		active_slot = _detect_active_slot()
+		var settings_cfg := ConfigFile.new()
+		if settings_cfg.load(LEGACY_PATH) == OK:
+			_apply_settings(settings_cfg)
+		elif settings_cfg.load(_slot_path(active_slot)) == OK:
+			_apply_settings(settings_cfg)
+		needs_save = true
+
+	var cfg := ConfigFile.new()
+	var err := cfg.load(_slot_path(active_slot))
+	if err == OK and not _is_valid_save(cfg):
+		err = FAILED
+	var migrated_legacy := false
+	if err != OK and active_slot == 1:
+		err = cfg.load(LEGACY_PATH)
+		if err == OK and not _is_valid_save(cfg):
+			err = FAILED
+		migrated_legacy = err == OK
+	if err != OK:
+		_restore_backup()
+		cfg = ConfigFile.new()
+		err = cfg.load(_slot_path(active_slot))
+		if err == OK and not _is_valid_save(cfg):
+			err = FAILED
+	if err == OK:
+		_apply_progress(cfg)
+	if needs_save or migrated_legacy:
+		save()
+
+
+static func _apply_settings(cfg: ConfigFile) -> void:
+	sound_on = bool(cfg.get_value("settings", "sound_on", true))
+	vibration_on = bool(cfg.get_value("settings", "vibration_on", true))
+	difficulty = str(cfg.get_value("settings", "difficulty", "normal"))
+	if difficulty not in ["easy", "normal", "hard"]:
+		difficulty = "normal"
+	quality = str(cfg.get_value("settings", "quality", "medium"))
+	if quality not in ["low", "medium", "high"]:
+		quality = "medium"
+	language = str(cfg.get_value("settings", "language", "ru"))
+	if language not in ["ru", "en"]:
+		language = "ru"
+
+
+static func _is_valid_save(cfg: ConfigFile) -> bool:
+	return cfg.has_section("profile") or cfg.has_section("records") or cfg.has_section("meta")
+
+
+static func _apply_progress(cfg: ConfigFile) -> void:
 	best_time = float(cfg.get_value("records", "best_time", 0.0))
 	best_kills = int(cfg.get_value("records", "best_kills", 0))
 	best_level = int(cfg.get_value("records", "best_level", 1))
@@ -120,86 +207,26 @@ static func load_slot(slot: int) -> void:
 	challenge_completed = bool(cfg.get_value("challenge", "completed", false))
 
 
-static func reset_slot(slot: int) -> void:
-	var target := maxi(1, mini(3, slot))
-	var target_path := _slot_path(target)
-	if FileAccess.file_exists(target_path):
-		var source := FileAccess.open(target_path, FileAccess.READ)
-		if source != null:
-			var backup := FileAccess.open(_slot_backup_path(target), FileAccess.WRITE)
-			if backup != null:
-				backup.store_buffer(source.get_buffer(source.get_length()))
-				backup.close()
-			source.close()
+static func save(make_backup: bool = true) -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("profile", "active_slot", active_slot)
-	cfg.save(target_path)
-	if target == active_slot:
-		reset_runtime_values()
-		save()
+	_write_progress(cfg)
+	if make_backup:
+		_create_backup()
+	var ok := cfg.save(_slot_path(active_slot)) == OK
+	_save_meta()
+	if ok:
+		_dirty = false
+		_last_save_ms = Time.get_ticks_msec()
 
 
-static func ensure() -> void:
-	if loaded:
-		return
-	loaded = true
-	var cfg := ConfigFile.new()
-	var meta_cfg := ConfigFile.new()
-	if meta_cfg.load(LEGACY_PATH) == OK:
-		active_slot = maxi(1, mini(3, int(meta_cfg.get_value("profile", "active_slot", 1))))
-	var err := cfg.load(_slot_path(active_slot))
-	if err != OK and active_slot == 1:
-		err = cfg.load(LEGACY_PATH)
-	if err != OK:
-		_restore_backup()
-		cfg = ConfigFile.new()
-		err = cfg.load(_slot_path(active_slot))
-	if err != OK:
-		return
-	best_time = float(cfg.get_value("records", "best_time", 0.0))
-	best_kills = int(cfg.get_value("records", "best_kills", 0))
-	best_level = int(cfg.get_value("records", "best_level", 1))
-	best_score = maxi(0, int(cfg.get_value("records", "best_score", 0)))
-	games = int(cfg.get_value("records", "games", 0))
-	total_kills = int(cfg.get_value("records", "total_kills", 0))
-	sound_on = bool(cfg.get_value("settings", "sound_on", true))
-	vibration_on = bool(cfg.get_value("settings", "vibration_on", true))
-	difficulty = str(cfg.get_value("settings", "difficulty", "normal"))
-	if difficulty not in ["easy", "normal", "hard"]:
-		difficulty = "normal"
-	quality = str(cfg.get_value("settings", "quality", "medium"))
-	if quality not in ["low", "medium", "high"]:
-		quality = "medium"
-	language = str(cfg.get_value("settings", "language", "ru"))
-	if language not in ["ru", "en"]:
-		language = "ru"
-	selected_class = _normalize_class(str(cfg.get_value("meta", "class", "scout")))
-	coins = maxi(0, int(cfg.get_value("meta", "coins", 0)))
-	coins_earned = maxi(0, int(cfg.get_value("meta", "coins_earned", 0)))
-	var saved_levels = cfg.get_value("meta", "upgrades", upgrade_levels)
-	if saved_levels is Dictionary:
-		for id in upgrade_levels.keys():
-			upgrade_levels[id] = maxi(0, mini(10, int(saved_levels.get(id, 0))))
-	var saved_achievements = cfg.get_value("meta", "achievements", achievements)
-	if saved_achievements is Dictionary:
-		for id in achievements.keys():
-			achievements[id] = bool(saved_achievements.get(id, false))
-
-
-static func save() -> void:
-	var cfg := ConfigFile.new()
-	cfg.set_value("profile", "active_slot", active_slot)
+static func _write_progress(cfg: ConfigFile) -> void:
 	cfg.set_value("records", "best_time", best_time)
 	cfg.set_value("records", "best_kills", best_kills)
 	cfg.set_value("records", "best_level", best_level)
 	cfg.set_value("records", "best_score", best_score)
 	cfg.set_value("records", "games", games)
 	cfg.set_value("records", "total_kills", total_kills)
-	cfg.set_value("settings", "sound_on", sound_on)
-	cfg.set_value("settings", "vibration_on", vibration_on)
-	cfg.set_value("settings", "difficulty", difficulty)
-	cfg.set_value("settings", "quality", quality)
-	cfg.set_value("settings", "language", language)
 	cfg.set_value("meta", "coins", coins)
 	cfg.set_value("meta", "class", selected_class)
 	cfg.set_value("meta", "upgrades", upgrade_levels)
@@ -208,10 +235,18 @@ static func save() -> void:
 	cfg.set_value("challenge", "date", challenge_date)
 	cfg.set_value("challenge", "progress", challenge_progress)
 	cfg.set_value("challenge", "completed", challenge_completed)
-	if cfg.save(_slot_path(active_slot)) == OK:
-		_create_backup()
-		_dirty = false
-		_last_save_ms = Time.get_ticks_msec()
+
+
+static func _save_meta() -> void:
+	_copy_file(META_PATH, META_BACKUP_PATH)
+	var cfg := ConfigFile.new()
+	cfg.set_value("profile", "active_slot", active_slot)
+	cfg.set_value("settings", "sound_on", sound_on)
+	cfg.set_value("settings", "vibration_on", vibration_on)
+	cfg.set_value("settings", "difficulty", difficulty)
+	cfg.set_value("settings", "quality", quality)
+	cfg.set_value("settings", "language", language)
+	cfg.save(META_PATH)
 
 
 static func mark_dirty() -> void:
@@ -232,37 +267,48 @@ static func flush() -> void:
 		save()
 
 
-static func _create_backup() -> void:
-	var path := _slot_path(active_slot)
-	if not FileAccess.file_exists(path):
+static func _detect_active_slot() -> int:
+	var best_slot := 1
+	var best_modified := -1
+	for slot in range(1, 4):
+		var path := _slot_path(slot)
+		if not FileAccess.file_exists(path):
+			continue
+		var cfg := ConfigFile.new()
+		if cfg.load(path) != OK:
+			continue
+		var stored_slot := int(cfg.get_value("profile", "active_slot", slot))
+		if stored_slot != slot:
+			continue
+		var modified := int(FileAccess.get_modified_time(path))
+		if modified >= best_modified:
+			best_modified = modified
+			best_slot = slot
+	return best_slot
+
+
+static func _copy_file(source_path: String, target_path: String) -> void:
+	if not FileAccess.file_exists(source_path):
 		return
-	var source := FileAccess.open(path, FileAccess.READ)
+	var source := FileAccess.open(source_path, FileAccess.READ)
 	if source == null:
 		return
-	var backup := FileAccess.open(_slot_backup_path(active_slot), FileAccess.WRITE)
-	if backup == null:
+	var target := FileAccess.open(target_path, FileAccess.WRITE)
+	if target == null:
 		source.close()
 		return
-	backup.store_buffer(source.get_buffer(source.get_length()))
+	target.store_buffer(source.get_buffer(source.get_length()))
 	source.close()
-	backup.close()
+	target.close()
 
 
-static func _restore_backup() -> void:
-	var path := _slot_path(active_slot)
-	var backup_path := _slot_backup_path(active_slot)
-	if not FileAccess.file_exists(backup_path):
-		return
-	var backup := FileAccess.open(backup_path, FileAccess.READ)
-	if backup == null:
-		return
-	var main := FileAccess.open(path, FileAccess.WRITE)
-	if main == null:
-		backup.close()
-		return
-	main.store_buffer(backup.get_buffer(backup.get_length()))
-	main.close()
-	backup.close()
+static func _create_backup() -> void:
+	_copy_file(_slot_path(active_slot), _slot_backup_path(active_slot))
+
+
+static func _restore_backup(slot: int = -1) -> void:
+	var target := slot if slot >= 1 else active_slot
+	_copy_file(_slot_backup_path(target), _slot_path(target))
 
 
 static func record_run(time: float, kills: int, level: int, score: int = 0) -> Dictionary:
