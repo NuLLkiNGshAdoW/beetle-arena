@@ -6,6 +6,7 @@ signal shoot_requested(origin: Vector2, direction: Vector2)
 
 const ARENA_SCRIPT = preload("res://scripts/arena.gd")
 const CLASSES_SCRIPT = preload("res://scripts/player_classes.gd")
+const SaveData = preload("res://scripts/save_data.gd")
 
 var max_hp: int = 100
 var hp: int = 100
@@ -48,6 +49,7 @@ func _ready() -> void:
 	hp_changed.emit(hp, max_hp)
 
 func apply_class_preset(class_id: String, unlocked_achievements: Dictionary = {}) -> void:
+	SaveData.ensure()
 	var data := CLASSES_SCRIPT.get_class_by_id(class_id)
 	max_hp = int(data.get("max_hp", 100))
 	hp = max_hp
@@ -55,6 +57,12 @@ func apply_class_preset(class_id: String, unlocked_achievements: Dictionary = {}
 	fire_interval = float(data.get("fire_interval", 0.35))
 	bullet_damage = int(data.get("damage", 15))
 	magnet_radius = float(data.get("magnet_radius", 110.0))
+
+	max_hp += SaveData.get_upgrade_level("max_hp") * 10
+	hp = max_hp
+	bullet_damage += SaveData.get_upgrade_level("start_damage") * 2
+	move_speed += SaveData.get_upgrade_level("start_speed") * 8.0
+	magnet_radius += SaveData.get_upgrade_level("start_magnet") * 20.0
 	shell_color = data.get("color", Color(0.28, 0.82, 0.95, 1.0))
 
 	if bool(unlocked_achievements.get("boss_slayer", false)):

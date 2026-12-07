@@ -8,9 +8,12 @@ const GAME_SCENE := "res://main.tscn"
 var _main_panel: Control
 var _records_panel: Control
 var _settings_panel: Control
+var _shop_panel: Control
 var _records_label: Label
 var _sound_btn: Button
 var _vib_btn: Button
+var _coins_label: Label
+var _shop_buttons: Dictionary = {}
 
 
 func _ready() -> void:
@@ -51,6 +54,10 @@ func _build_menu() -> void:
 	records.pressed.connect(_show_records)
 	main_box.add_child(records)
 
+	var shop := _make_button("Магазин", Vector2(480, 100), 38)
+	shop.pressed.connect(_show_shop)
+	main_box.add_child(shop)
+
 	var settings := _make_button("Настройки", Vector2(480, 100), 38)
 	settings.pressed.connect(_show_settings)
 	main_box.add_child(settings)
@@ -83,6 +90,40 @@ func _build_menu() -> void:
 	var settings_back := _make_button("Назад", Vector2(400, 100), 38)
 	settings_back.pressed.connect(_show_main)
 	settings_box.add_child(settings_back)
+
+	_build_shop()
+
+
+func _build_shop() -> void:
+	_shop_panel = _make_center_panel()
+	var shop_box := _shop_panel.get_child(0).get_child(0) as VBoxContainer
+	shop_box.add_theme_constant_override("separation", 16)
+
+	var title := _make_label("МАГАЗИН", 58)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	shop_box.add_child(title)
+
+	_coins_label = _make_label("", 36)
+	_coins_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	shop_box.add_child(_coins_label)
+
+	var upgrades := [
+		{"id": "max_hp", "title": "Макс. HP", "desc": "+10 HP за уровень"},
+		{"id": "start_damage", "title": "Стартовый урон", "desc": "+2 урона за уровень"},
+		{"id": "start_speed", "title": "Стартовая скорость", "desc": "+8 скорости за уровень"},
+		{"id": "start_magnet", "title": "Стартовый магнит", "desc": "+20 радиуса за уровень"},
+	]
+
+	for item in upgrades:
+		var id := str(item["id"])
+		var button := _make_button("", Vector2(520, 82), 28)
+		button.pressed.connect(_purchase.bind(id))
+		shop_box.add_child(button)
+		_shop_buttons[id] = button
+
+	var back := _make_button("Назад", Vector2(400, 90), 36)
+	back.pressed.connect(_show_main)
+	shop_box.add_child(back)
 
 
 func _make_center_panel() -> Control:
@@ -120,6 +161,7 @@ func _show_main() -> void:
 	_main_panel.visible = true
 	_records_panel.visible = false
 	_settings_panel.visible = false
+	_shop_panel.visible = false
 
 
 func _show_records() -> void:
@@ -132,12 +174,49 @@ func _show_records() -> void:
 	]
 	_main_panel.visible = false
 	_records_panel.visible = true
+	_shop_panel.visible = false
 
 
 func _show_settings() -> void:
 	_refresh_settings()
 	_main_panel.visible = false
 	_settings_panel.visible = true
+	_shop_panel.visible = false
+
+
+func _show_shop() -> void:
+	_refresh_shop()
+	_main_panel.visible = false
+	_records_panel.visible = false
+	_settings_panel.visible = false
+	_shop_panel.visible = true
+
+
+func _refresh_shop() -> void:
+	_coins_label.text = "Монет: %d" % SaveData.coins
+	var names := {
+		"max_hp": "Макс. HP",
+		"start_damage": "Стартовый урон",
+		"start_speed": "Стартовая скорость",
+		"start_magnet": "Стартовый магнит",
+	}
+	for id in names.keys():
+		var button: Button = _shop_buttons[id]
+		var level := SaveData.get_upgrade_level(id)
+		if level >= 10:
+			button.text = "%s: %d/10\nМаксимум" % [names[id], level]
+			button.disabled = true
+		else:
+			button.text = "%s: %d/10\nКупить за %d монет" % [names[id], level, SaveData.get_upgrade_cost(id)]
+			button.disabled = SaveData.coins < SaveData.get_upgrade_cost(id)
+
+
+func _purchase(id: String) -> void:
+	if SaveData.purchase_upgrade(id):
+		Sfx.play("gem")
+	else:
+		Sfx.play("click")
+	_refresh_shop()
 
 
 func _refresh_settings() -> void:
@@ -165,7 +244,7 @@ func _on_play() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		if _records_panel.visible or _settings_panel.visible:
+		if _records_panel.visible or _settings_panel.visible or _shop_panel.visible:
 			_show_main()
 		else:
 			get_tree().quit()

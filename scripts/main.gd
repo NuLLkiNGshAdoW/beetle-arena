@@ -32,6 +32,7 @@ var xp_needed := 100
 var pending_levelups := 0
 var game_over := false
 var _choosing := false
+var _earned_coins := 0
 
 
 func _ready() -> void:
@@ -133,6 +134,9 @@ func _on_bullet_enemy_hit(enemy: Node, damage: int, _hit_pos: Vector2, _bounces_
 func _on_enemy_killed(pos: Vector2, xp_value: int) -> void:
 	kills += 1
 	score += xp_value * 10
+	_earned_coins += 1
+	if xp_value >= 140:
+		_earned_coins += 10
 	var gem := Gem.new()
 	gem.value = xp_value
 	gem.player = player
@@ -224,6 +228,7 @@ func _on_player_died(_pos: Vector2, _xp: int) -> void:
 
 func _show_game_over() -> void:
 	SaveData.record_run(time_alive, kills, level)
+	SaveData.add_coins(_earned_coins)
 	hud.show_game_over(score, kills, time_alive, SaveData.best_kills)
 	get_tree().paused = true
 

@@ -10,6 +10,13 @@ static var games := 0
 static var total_kills := 0
 static var sound_on := true
 static var vibration_on := true
+static var coins := 0
+static var upgrade_levels := {
+	"max_hp": 0,
+	"start_damage": 0,
+	"start_speed": 0,
+	"start_magnet": 0,
+}
 
 
 static func ensure() -> void:
@@ -26,6 +33,11 @@ static func ensure() -> void:
 	total_kills = int(cfg.get_value("records", "total_kills", 0))
 	sound_on = bool(cfg.get_value("settings", "sound_on", true))
 	vibration_on = bool(cfg.get_value("settings", "vibration_on", true))
+	coins = maxi(0, int(cfg.get_value("meta", "coins", 0)))
+	var saved_levels = cfg.get_value("meta", "upgrades", upgrade_levels)
+	if saved_levels is Dictionary:
+		for id in upgrade_levels.keys():
+			upgrade_levels[id] = maxi(0, mini(10, int(saved_levels.get(id, 0))))
 
 
 static func save() -> void:
@@ -37,6 +49,8 @@ static func save() -> void:
 	cfg.set_value("records", "total_kills", total_kills)
 	cfg.set_value("settings", "sound_on", sound_on)
 	cfg.set_value("settings", "vibration_on", vibration_on)
+	cfg.set_value("meta", "coins", coins)
+	cfg.set_value("meta", "upgrades", upgrade_levels)
 	cfg.save(PATH)
 
 
@@ -58,3 +72,42 @@ static func record_run(time: float, kills: int, level: int) -> Dictionary:
 
 static func fmt_time(time: float) -> String:
 	return "%02d:%02d" % [floori(time / 60.0), int(time) % 60]
+
+
+static func add_coins(amount: int) -> void:
+	ensure()
+	coins = maxi(0, coins + maxi(0, amount))
+	save()
+
+
+static func get_upgrade_level(id: String) -> int:
+	ensure()
+	return maxi(0, mini(10, int(upgrade_levels.get(id, 0))))
+
+
+static func get_upgrade_cost(id: String) -> int:
+	var level := get_upgrade_level(id)
+	match id:
+		"max_hp":
+			return 40 + level * 35
+		"start_damage":
+			return 50 + level * 40
+		"start_speed":
+			return 35 + level * 30
+		"start_magnet":
+			return 30 + level * 25
+	return 999999
+
+
+static func purchase_upgrade(id: String) -> bool:
+	ensure()
+	var level := get_upgrade_level(id)
+	if level >= 10:
+		return false
+	var cost := get_upgrade_cost(id)
+	if coins < cost:
+		return false
+	coins -= cost
+	upgrade_levels[id] = level + 1
+	save()
+	return true
