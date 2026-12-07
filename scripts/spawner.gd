@@ -1,88 +1,192 @@
 extends Node
 
-const Arena = preload("res://scripts/arena.gd")
-const Enemy = preload("res://scripts/enemy.gd")
-
+signal enemy_spawned(enemy_node: Node)
+signal boss_spawned(boss_node: Node)
+signal hazard_spawn_requested(player_pos: Vector2, minutes: float)
+signal swarm_wave_triggered(minutes: float)
 signal enemy_killed(pos: Vector2, xp: int)
+signal acid_shot_requested(origin: Vector2, direction: Vector2, damage: int, is_boss: bool)
 
-const MAX_ENEMIES := 160
-const BASE_INTERVAL := 1.2
-const MIN_INTERVAL := 0.3
+const ENEMY_SCRIPT = preload("res://scripts/enemy.gd")
+const ARENA_SCRIPT = preload("res://scripts/arena.gd")
 
-var player: Node2D
-var enemies_root: Node2D
-var elapsed := 0.0
-var active := true
+@export var base_interval: float = 1.45
+@export var min_interval: float = 0.34
+@export var boss_interval_minutes: float = 2.0
+@export var hazard_interval_seconds: float = 28.0
+@export var max_active_enemies: int = 48
 
-var _timer := 0.5
+var elapsed: float = 0.0
+var is_running: bool = true
 
+var _enemies_root: Node2D = null
+var _target: Node2D = null
+var _spawn_timer: float = 0.8
+var _hazard_timer: float = 18.0
+var _swarm_timer: float = 45.0
+var _next_boss_minute: float = 2.0
+
+func setup(enemies_container: Node2D, player_target: Node2D) -> void:
+	_enemies_root = enemies_container
+	_target = player_target
+	elapsed = 0.0
+	_spawn_timer = 0.6
+	_hazard_timer = 16.0
+	_swarm_timer = 45.0
+	_next_boss_minute = boss_interval_minutes
+	is_running = true
 
 func _process(delta: float) -> void:
-	if not active or not is_instance_valid(player):
+	if not is_running or _enemies_root == null or not is_instance_valid(_enemies_root):
 		return
+
 	elapsed += delta
-	_timer -= delta
-	if _timer > 0.0:
-		return
-
 	var minutes := elapsed / 60.0
-	# Чем больше минут, тем чаще спавн
-	_timer = maxf(MIN_INTERVAL, BASE_INTERVAL / (1.0 + 0.35 * minutes))
-	var batch := 1 + int(minutes / 1.5)
-	for i in batch:
-		if enemies_root.get_child_count() >= MAX_ENEMIES:
+
+	# Босс каждые 2 минуты забега
+	if minutes >= _next_boss_minute:
+		_next_boss_minute += boss_interval_minutes
+		spawn_boss()
+
+	# Спавн опасных зон на арене
+	_hazard_timer -= delta
+	if _hazard_timer <= 0.0:
+		_hazard_timer = maxf(16.0, hazard_interval_seconds - minutes * 1.5)
+		var p_pos := _target.global_position if (_target != null and is_instance_valid(_target)) else Vector2.ZERO
+		hazard_spawn_requested.emit(p_pos, minutes)
+
+	# Роевая вспышка быстрых жуков после 2.5 минут
+	if minutes >= 2.5:
+		_swarm_timer -= delta
+		if _swarm_timer <= 0.0:
+			_swarm_timer = 38.0
+			_spawn_swarm_burst(minutes)
+			swarm_wave_triggered.emit(minutes)
+
+	# Основной цикл спавна волн с ростом темпа по минутам
+	_spawn_timer -= delta
+	if _spawn_timer <= 0.0:
+		var current_interval := maxf(min_interval, base_interval - minutes * 0.20)
+		_spawn_timer = current_interval
+
+		var active_count := get_tree().get_nodes_in_group("enemies").size()
+		if active_count < max_active_enemies:
+			var batch_size := 1 + int(floor(minutes / 1.8))
+			batch_size = mini(batch_size, 4)
+			for _i in range(batch_size):
+				if get_tree().get_nodes_in_group("enemies").size() >= max_active_enemies:
+					break
+				spawn_enemy(_pick_enemy_kind(minutes))
+
+func _spawn_swarm_burst(minutes: float) -> void:
+	var count := mini(7, 4 + int(floor((minutes - 2.5) * 1.5)))
+	for _i in range(count):
+		if get_tree().get_nodes_in_group("enemies").size() >= max_active_enemies:
 			break
-		_spawn_one(minutes)
+		var fast_enemy := _create_enemy_instance(ENEMY_SCRIPT.Kind.FAST)
+		if fast_enemy != null and "move_speed" in fast_enemy:
+			fast_enemy.move_speed *= 1.15
 
+func spawn_boss() -> Node:
+	var boss := _create_enemy_instance(ENEMY_SCRIPT.Kind.BOSS)
+	if boss != null:
+		boss_spawned.emit(boss)
+	return boss
 
-func _pick_kind(minutes: float) -> Enemy.Kind:
-	var tank_chance := 0.0
-	if minutes >= 1.2:
-		tank_chance = clampf(0.04 + 0.025 * (minutes - 1.2), 0.04, 0.15)
-	var spitter_chance := 0.0
-	if minutes >= 0.8:
-		spitter_chance = clampf(0.05 + 0.03 * (minutes - 0.8), 0.05, 0.18)
-	var fast_chance := clampf(0.12 + 0.04 * minutes, 0.12, 0.35)
-	var armored_chance := 0.0
-	if minutes >= 1.5:
-		armored_chance = clampf(0.04 + 0.02 * (minutes - 1.5), 0.04, 0.12)
+func spawn_enemy(enemy_kind: int) -> Node:
+	return _create_enemy_instance(enemy_kind)
 
-	var roll := randf()
-	if roll < tank_chance:
-		return Enemy.Kind.TANK
-	roll -= tank_chance
-	if roll < armored_chance:
-		return Enemy.Kind.ARMORED
-	roll -= armored_chance
-	if roll < spitter_chance:
-		return Enemy.Kind.SPITTER
-	roll -= spitter_chance
-	if roll < fast_chance:
-		return Enemy.Kind.FAST
-	return Enemy.Kind.NORMAL
+func _create_enemy_instance(enemy_kind: int) -> Node:
+	if _enemies_root == null or not is_instance_valid(_enemies_root):
+		return null
 
+	var enemy := ENEMY_SCRIPT.new()
+	enemy.global_position = _pick_spawn_position()
+	_enemies_root.add_child(enemy)
+	enemy.apply_kind_preset(enemy_kind, elapsed)
+	if _target != null and is_instance_valid(_target):
+		enemy.set_target(_target)
+	enemy.died.connect(_on_enemy_died)
+	enemy.acid_shot_requested.connect(_on_acid_shot_requested)
 
-func _spawn_one(minutes: float) -> void:
-	var pos := _random_spawn_pos()
-	if pos == Vector2.INF:
-		return
-	var e := Enemy.new()
-	e.setup(_pick_kind(minutes), player, 1.0 + 0.2 * minutes)
-	e.position = pos
-	e.died.connect(_on_enemy_died)
-	enemies_root.add_child(e)
-
-
-# Точка на окружности за пределами экрана и внутри арены
-func _random_spawn_pos() -> Vector2:
-	var view := get_viewport().get_visible_rect().size
-	var r := view.length() * 0.5 + 80.0
-	for i in 20:
-		var p := player.global_position + Vector2.from_angle(randf() * TAU) * r
-		if absf(p.x) < Arena.HALF - 10.0 and absf(p.y) < Arena.HALF - 10.0:
-			return p
-	return Vector2.INF
+	enemy_spawned.emit(enemy)
+	return enemy
 
 
 func _on_enemy_died(pos: Vector2, xp: int) -> void:
 	enemy_killed.emit(pos, xp)
+
+
+func _on_acid_shot_requested(origin: Vector2, direction: Vector2, damage: int, is_boss: bool) -> void:
+	acid_shot_requested.emit(origin, direction, damage, is_boss)
+
+func _pick_enemy_kind(minutes: float) -> int:
+	var roll := randf()
+
+	if minutes < 0.5:
+		return ENEMY_SCRIPT.Kind.NORMAL if roll < 0.80 else ENEMY_SCRIPT.Kind.FAST
+
+	if minutes < 1.0:
+		if roll < 0.52:
+			return ENEMY_SCRIPT.Kind.NORMAL
+		elif roll < 0.82:
+			return ENEMY_SCRIPT.Kind.FAST
+		else:
+			return ENEMY_SCRIPT.Kind.SHOOTER
+
+	if minutes < 2.0:
+		if roll < 0.34:
+			return ENEMY_SCRIPT.Kind.NORMAL
+		elif roll < 0.58:
+			return ENEMY_SCRIPT.Kind.FAST
+		elif roll < 0.78:
+			return ENEMY_SCRIPT.Kind.SHOOTER
+		else:
+			return ENEMY_SCRIPT.Kind.ARMORED
+
+	if minutes < 3.5:
+		if roll < 0.24:
+			return ENEMY_SCRIPT.Kind.NORMAL
+		elif roll < 0.46:
+			return ENEMY_SCRIPT.Kind.FAST
+		elif roll < 0.66:
+			return ENEMY_SCRIPT.Kind.SHOOTER
+		elif roll < 0.84:
+			return ENEMY_SCRIPT.Kind.ARMORED
+		else:
+			return ENEMY_SCRIPT.Kind.TANK
+
+	# Поздние минуты: больше панцирных, танков и стрелков
+	if roll < 0.16:
+		return ENEMY_SCRIPT.Kind.NORMAL
+	elif roll < 0.36:
+		return ENEMY_SCRIPT.Kind.FAST
+	elif roll < 0.56:
+		return ENEMY_SCRIPT.Kind.SHOOTER
+	elif roll < 0.80:
+		return ENEMY_SCRIPT.Kind.ARMORED
+	else:
+		return ENEMY_SCRIPT.Kind.TANK
+
+func _pick_spawn_position() -> Vector2:
+	var margin := 36.0
+	var half := maxf(80.0, float(ARENA_SCRIPT.HALF) - margin)
+	var player_pos := _target.global_position if (_target != null and is_instance_valid(_target)) else Vector2.ZERO
+
+	for _attempt in range(10):
+		var side := randi() % 4
+		var pos := Vector2.ZERO
+		match side:
+			0:
+				pos = Vector2(randf_range(-half, half), -half)
+			1:
+				pos = Vector2(randf_range(-half, half), half)
+			2:
+				pos = Vector2(-half, randf_range(-half, half))
+			3:
+				pos = Vector2(half, randf_range(-half, half))
+
+		if pos.distance_to(player_pos) >= 240.0:
+			return pos
+
+	return Vector2(0.0, -half)

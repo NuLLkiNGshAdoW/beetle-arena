@@ -1,86 +1,136 @@
 extends Area2D
 
-const Arena = preload("res://scripts/arena.gd")
-const Fx = preload("res://scripts/fx.gd")
+signal enemy_hit(enemy_node: Node, damage: int, hit_pos: Vector2, bounces_left: int)
+signal expired(bullet_node: Node)
 
-var direction := Vector2.RIGHT
-var damage := 1
-var speed := 780.0
-var pierce := 0  # сколько ещё врагов пуля может пробить
-var ricochet := 0
-var ricochet_range := 260.0
-var ricochet_damage_scale := 0.75
+const ARENA_SCRIPT = preload("res://scripts/arena.gd")
 
-var _life := 1.2
-var _spent := false
+var velocity: Vector2 = Vector2.ZERO
+var speed: float = 680.0
+var damage: int = 15
+var pierce_left: int = 0
+var bounces_left: int = 0
+var ricochet_range: float = 260.0
+var ricochet_damage_scale: float = 0.75
+var radius: float = 7.0
+var lifetime: float = 2.2
+
 var _hit_ids: Dictionary = {}
-
+var _shape: CollisionShape2D
 
 func _ready() -> void:
 	collision_layer = 4
 	collision_mask = 2
+	monitoring = true
 	monitorable = false
-	var col := CollisionShape2D.new()
-	var shape := CircleShape2D.new()
-	shape.radius = 7.0
-	col.shape = shape
-	add_child(col)
+
+	_shape = CollisionShape2D.new()
+	var circle := CircleShape2D.new()
+	circle.radius = radius
+	_shape.shape = circle
+	add_child(_shape)
+
 	body_entered.connect(_on_body_entered)
-	rotation = direction.angle()
 
+func configure(
+	start_pos: Vector2,
+	direction: Vector2,
+	bullet_speed: float,
+	bullet_damage: int,
+	pierce: int = 0,
+	ricochet_count: int = 0,
+	search_radius: float = 260.0,
+	damage_mult: float = 0.75
+) -> void:
+	global_position = start_pos
+	var dir := direction.normalized()
+	if dir == Vector2.ZERO:
+		dir = Vector2.UP
+	speed = maxf(60.0, bullet_speed)
+	velocity = dir * speed
+	damage = maxi(1, bullet_damage)
+	pierce_left = maxi(0, pierce)
+	bounces_left = maxi(0, ricochet_count)
+	ricochet_range = maxf(40.0, search_radius)
+	ricochet_damage_scale = clampf(damage_mult, 0.2, 1.0)
+	rotation = velocity.angle() + PI * 0.5
+	_hit_ids.clear()
+	queue_redraw()
 
-func _physics_process(delta: float) -> void:
-	position += direction * speed * delta
-	_life -= delta
-	if _life <= 0.0 or absf(position.x) > Arena.HALF + 100.0 or absf(position.y) > Arena.HALF + 100.0:
+func _process(delta: float) -> void:
+	lifetime -= delta
+	if lifetime <= 0.0:
+		expired.emit(self)
 		queue_free()
-
-
-func _on_body_entered(body: Node2D) -> void:
-	if _spent:
 		return
-	if body.is_in_group("enemies") and not body.get("dead"):
-		var instance_id := body.get_instance_id()
-		if _hit_ids.has(instance_id):
+
+	global_position += velocity * delta
+	rotation = velocity.angle() + PI * 0.5
+
+	var half := float(ARENA_SCRIPT.HALF)
+	if absf(global_position.x) > half + 32.0 or absf(global_position.y) > half + 32.0:
+		expired.emit(self)
+		queue_free()
+		return
+
+	queue_redraw()
+
+func _on_body_entered(body: Node) -> void:
+	if body == null or not is_instance_valid(body):
+		return
+	if not body.is_in_group("enemies"):
+		return
+
+	var instance_id := body.get_instance_id()
+	if _hit_ids.has(instance_id):
+		return
+	_hit_ids[instance_id] = true
+
+	var hit_pos := global_position
+	enemy_hit.emit(body, damage, hit_pos, bounces_left)
+
+	if bounces_left > 0:
+		var next_target := _find_ricochet_target(body)
+		if next_target != null:
+			bounces_left -= 1
+			damage = maxi(1, int(round(float(damage) * ricochet_damage_scale)))
+			var to_next: Vector2 = (next_target.global_position - global_position).normalized()
+			if to_next != Vector2.ZERO:
+				velocity = to_next * speed
+				rotation = velocity.angle() + PI * 0.5
+			_hit_ids.clear()
+			_hit_ids[next_target.get_instance_id()] = true
+			queue_redraw()
 			return
-		_hit_ids[instance_id] = true
-		body.take_damage(damage)
-		Fx.burst(body.global_position, Color("ffe066"), 4, 120.0, 3.0, 0.25)
-		if ricochet > 0:
-			var next_target := _find_ricochet_target(body)
-			if next_target != null:
-				ricochet -= 1
-				damage = maxi(1, int(round(float(damage) * ricochet_damage_scale)))
-				direction = (next_target.global_position - global_position).normalized()
-				rotation = direction.angle()
-				_hit_ids.clear()
-				_hit_ids[next_target.get_instance_id()] = true
-				return
-		if pierce > 0:
-			pierce -= 1
-		else:
-			_spent = true
-			queue_free()
 
+	if pierce_left > 0:
+		pierce_left -= 1
+		queue_redraw()
+		return
 
-func _find_ricochet_target(exclude_body: Node2D) -> Node2D:
-	var best: Node2D = null
-	var best_dist := ricochet_range * ricochet_range
+	expired.emit(self)
+	queue_free()
+
+func _find_ricochet_target(exclude_body: Node) -> Node2D:
+	var best_target: Node2D = null
+	var best_dist_sq: float = ricochet_range * ricochet_range
+
 	for node in get_tree().get_nodes_in_group("enemies"):
-		var enemy := node as Node2D
-		if enemy == null or enemy == exclude_body or enemy.get("dead"):
+		if node == exclude_body or node == null or not is_instance_valid(node):
 			continue
-		if _hit_ids.has(enemy.get_instance_id()):
+		if not (node is Node2D):
 			continue
-		var dist := global_position.distance_squared_to(enemy.global_position)
-		if dist < best_dist:
-			best_dist = dist
-			best = enemy
-	return best
+		var enemy_2d := node as Node2D
+		if enemy_2d.has_method("is_dead") and enemy_2d.is_dead():
+			continue
+		var dist_sq := global_position.distance_squared_to(enemy_2d.global_position)
+		if dist_sq <= best_dist_sq:
+			best_dist_sq = dist_sq
+			best_target = enemy_2d
 
+	return best_target
 
 func _draw() -> void:
-	# Рисуем в локальных координатах: пуля повёрнута по направлению полёта
-	draw_line(Vector2.ZERO, Vector2(-18.0, 0.0), Color(1.0, 0.9, 0.4, 0.5), 5.0)
-	draw_circle(Vector2.ZERO, 7.0, Color("ffe066"))
-	draw_circle(Vector2.ZERO, 3.5, Color.WHITE)
+	draw_circle(Vector2.ZERO, radius + 2.0, Color(0.25, 0.95, 1.0, 0.25))
+	draw_circle(Vector2.ZERO, radius, Color(0.65, 0.98, 1.0, 1.0))
+	draw_circle(Vector2(0.0, -radius * 0.35), radius * 0.45, Color(1.0, 1.0, 1.0, 0.95))

@@ -1,315 +1,328 @@
 extends CanvasLayer
 
-const Sfx = preload("res://scripts/sfx.gd")
-const SaveData = preload("res://scripts/save_data.gd")
-
 signal upgrade_chosen(id: String)
 signal pause_pressed
 signal resume_pressed
 signal restart_pressed
 signal menu_pressed
-signal back_requested   # кнопка «Назад» на Android
-signal focus_lost       # приложение свернули
 
 var _hp_bar: ProgressBar
-var _hp_label: Label
 var _xp_bar: ProgressBar
-var _time_label: Label
-var _level_label: Label
-var _kills_label: Label
-var _pause_btn: Button
-var _flash_rect: ColorRect
-var _flash_tween: Tween
+var _score_label: Label
+var _timer_label: Label
+var _combo_label: Label
+var _boss_panel: PanelContainer
+var _boss_name_label: Label
+var _boss_hp_bar: ProgressBar
 
-var _levelup_root: Control
-var _levelup_title: Label
-var _levelup_buttons: Array[Button] = []
-var _choices: Array = []
-
-var _pause_root: Control
-var _gameover_root: Control
+var _pause_button: Button
+var _pause_overlay: Control
+var _upgrade_overlay: Control
+var _upgrade_box: VBoxContainer
+var _gameover_overlay: Control
 var _gameover_stats: Label
-var _gameover_best: Label
 
+var _was_manually_paused: bool = false
+var _upgrade_input_lock: float = 0.0
+var _upgrade_buttons: Array[Button] = []
 
 func _ready() -> void:
-	layer = 10
-	process_mode = Node.PROCESS_MODE_ALWAYS  # кнопки работают на паузе
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_build_ui()
 
+func _process(delta: float) -> void:
+	if _upgrade_input_lock > 0.0:
+		_upgrade_input_lock = maxf(0.0, _upgrade_input_lock - delta)
+		if _upgrade_input_lock <= 0.0:
+			for btn in _upgrade_buttons:
+				if is_instance_valid(btn):
+					btn.disabled = false
+
+func _build_ui() -> void:
 	var root := Control.new()
-	root.name = "Root"
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
-	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
-	# Красная вспышка при уроне лежит под остальным интерфейсом
-	_flash_rect = ColorRect.new()
-	_flash_rect.color = Color(1.0, 0.1, 0.1, 0.0)
-	_flash_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(_flash_rect)
-	_flash_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var top_margin := MarginContainer.new()
+	top_margin.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	top_margin.offset_bottom = 135.0
+	top_margin.add_theme_constant_override("margin_left", 18)
+	top_margin.add_theme_constant_override("margin_right", 18)
+	top_margin.add_theme_constant_override("margin_top", 16)
+	top_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(top_margin)
 
-	_build_top_bar(root)
-	_build_pause_button(root)
-	_build_levelup(root)
-	_build_pause_menu(root)
-	_build_gameover(root)
+	var top_vbox := VBoxContainer.new()
+	top_vbox.add_theme_constant_override("separation", 8)
+	top_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_margin.add_child(top_vbox)
 
+	var row1 := HBoxContainer.new()
+	row1.add_theme_constant_override("separation", 12)
+	top_vbox.add_child(row1)
 
-func _notification(what: int) -> void:
-	match what:
-		NOTIFICATION_WM_GO_BACK_REQUEST:
-			back_requested.emit()
-		NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT:
-			focus_lost.emit()
+	_score_label = Label.new()
+	_score_label.text = "Очки: 0"
+	_score_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row1.add_child(_score_label)
 
+	_timer_label = Label.new()
+	_timer_label.text = "00:00"
+	_timer_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_timer_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row1.add_child(_timer_label)
 
-# ---------- Построение UI ----------
+	_pause_button = Button.new()
+	_pause_button.text = "II"
+	_pause_button.custom_minimum_size = Vector2(56, 44)
+	_pause_button.process_mode = Node.PROCESS_MODE_ALWAYS
+	_pause_button.pressed.connect(_on_pause_button_pressed)
+	row1.add_child(_pause_button)
 
-func _build_top_bar(root: Control) -> void:
-	var margin := MarginContainer.new()
-	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for side in ["left", "top", "right"]:
-		margin.add_theme_constant_override("margin_" + side, 20)
-	root.add_child(margin)
-	margin.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	_hp_bar = ProgressBar.new()
+	_hp_bar.custom_minimum_size = Vector2(0, 20)
+	_hp_bar.max_value = 100
+	_hp_bar.value = 100
+	_hp_bar.show_percentage = false
+	top_vbox.add_child(_hp_bar)
 
-	var vbox := VBoxContainer.new()
-	vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vbox.add_theme_constant_override("separation", 8)
-	margin.add_child(vbox)
+	_xp_bar = ProgressBar.new()
+	_xp_bar.custom_minimum_size = Vector2(0, 12)
+	_xp_bar.max_value = 100
+	_xp_bar.value = 0
+	_xp_bar.show_percentage = false
+	top_vbox.add_child(_xp_bar)
 
-	_hp_bar = _make_bar(Color("e5484d"), 36.0)
-	vbox.add_child(_hp_bar)
-	_hp_label = _make_label("", 24)
-	_hp_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_hp_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_hp_bar.add_child(_hp_label)
-	_hp_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_combo_label = Label.new()
+	_combo_label.text = ""
+	_combo_label.visible = false
+	top_vbox.add_child(_combo_label)
 
-	_xp_bar = _make_bar(Color("3de0ff"), 16.0)
-	vbox.add_child(_xp_bar)
+	_boss_panel = PanelContainer.new()
+	_boss_panel.visible = false
+	top_vbox.add_child(_boss_panel)
 
-	var row := HBoxContainer.new()
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vbox.add_child(row)
+	var boss_vbox := VBoxContainer.new()
+	_boss_panel.add_child(boss_vbox)
 
-	_time_label = _make_label("Время 00:00", 30)
-	_time_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(_time_label)
+	_boss_name_label = Label.new()
+	_boss_name_label.text = "БОСС"
+	_boss_name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	boss_vbox.add_child(_boss_name_label)
 
-	_level_label = _make_label("Ур. 1", 30)
-	_level_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_level_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	row.add_child(_level_label)
+	_boss_hp_bar = ProgressBar.new()
+	_boss_hp_bar.custom_minimum_size = Vector2(0, 18)
+	_boss_hp_bar.show_percentage = false
+	boss_vbox.add_child(_boss_hp_bar)
 
-	_kills_label = _make_label("Убито: 0", 30)
-	_kills_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_kills_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	row.add_child(_kills_label)
+	_upgrade_overlay = _create_modal_backdrop(root)
+	var up_center := CenterContainer.new()
+	up_center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_upgrade_overlay.add_child(up_center)
 
+	var up_panel := PanelContainer.new()
+	up_panel.custom_minimum_size = Vector2(620, 440)
+	up_center.add_child(up_panel)
 
-func _build_pause_button(root: Control) -> void:
-	_pause_btn = _make_button("II", Vector2(100, 100), 28)
-	_pause_btn.modulate.a = 0.75
-	_pause_btn.pressed.connect(func() -> void: pause_pressed.emit())
-	root.add_child(_pause_btn)
-	_pause_btn.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	_pause_btn.offset_left -= 20.0
-	_pause_btn.offset_right -= 20.0
-	_pause_btn.offset_top += 150.0
-	_pause_btn.offset_bottom += 150.0
+	var up_margin := MarginContainer.new()
+	up_margin.add_theme_constant_override("margin_left", 24)
+	up_margin.add_theme_constant_override("margin_right", 24)
+	up_margin.add_theme_constant_override("margin_top", 24)
+	up_margin.add_theme_constant_override("margin_bottom", 24)
+	up_panel.add_child(up_margin)
 
+	_upgrade_box = VBoxContainer.new()
+	_upgrade_box.add_theme_constant_override("separation", 14)
+	up_margin.add_child(_upgrade_box)
 
-func _build_levelup(root: Control) -> void:
-	_levelup_root = _make_overlay(root)
-	var box := _make_center_box(_levelup_root, 24)
+	_pause_overlay = _create_modal_backdrop(root)
+	var p_center := CenterContainer.new()
+	p_center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_pause_overlay.add_child(p_center)
 
-	_levelup_title = _make_label("", 52)
-	_levelup_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(_levelup_title)
+	var p_vbox := VBoxContainer.new()
+	p_vbox.custom_minimum_size = Vector2(420, 0)
+	p_vbox.add_theme_constant_override("separation", 16)
+	p_center.add_child(p_vbox)
 
-	for i in 3:
-		var b := _make_button("", Vector2(580, 130), 32)
-		b.pressed.connect(_on_choice_pressed.bind(i))
-		box.add_child(b)
-		_levelup_buttons.append(b)
+	var p_title := Label.new()
+	p_title.text = "ПАУЗА"
+	p_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	p_vbox.add_child(p_title)
 
+	var btn_resume := Button.new()
+	btn_resume.text = "Продолжить"
+	btn_resume.custom_minimum_size = Vector2(0, 64)
+	btn_resume.pressed.connect(_on_resume_button_pressed)
+	p_vbox.add_child(btn_resume)
 
-func _build_pause_menu(root: Control) -> void:
-	_pause_root = _make_overlay(root)
-	var box := _make_center_box(_pause_root, 28)
+	var btn_restart_p := Button.new()
+	btn_restart_p.text = "Заново"
+	btn_restart_p.custom_minimum_size = Vector2(0, 64)
+	btn_restart_p.pressed.connect(func() -> void:
+		get_tree().paused = false
+		restart_pressed.emit()
+	)
+	p_vbox.add_child(btn_restart_p)
 
-	var title := _make_label("ПАУЗА", 72)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(title)
+	var btn_menu_p := Button.new()
+	btn_menu_p.text = "В меню"
+	btn_menu_p.custom_minimum_size = Vector2(0, 64)
+	btn_menu_p.pressed.connect(func() -> void:
+		get_tree().paused = false
+		menu_pressed.emit()
+	)
+	p_vbox.add_child(btn_menu_p)
 
-	var resume := _make_button("Продолжить", Vector2(460, 120), 42)
-	resume.pressed.connect(func() -> void: resume_pressed.emit())
-	box.add_child(resume)
+	_gameover_overlay = _create_modal_backdrop(root)
+	var g_center := CenterContainer.new()
+	g_center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_gameover_overlay.add_child(g_center)
 
-	var restart := _make_button("Заново", Vector2(460, 100), 36)
-	restart.pressed.connect(func() -> void: restart_pressed.emit())
-	box.add_child(restart)
+	var g_vbox := VBoxContainer.new()
+	g_vbox.custom_minimum_size = Vector2(460, 0)
+	g_vbox.add_theme_constant_override("separation", 16)
+	g_center.add_child(g_vbox)
 
-	var menu := _make_button("В меню", Vector2(460, 100), 36)
-	menu.pressed.connect(func() -> void: menu_pressed.emit())
-	box.add_child(menu)
+	var g_title := Label.new()
+	g_title.text = "ИГРА ОКОНЧЕНА"
+	g_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	g_vbox.add_child(g_title)
 
-
-func _build_gameover(root: Control) -> void:
-	_gameover_root = _make_overlay(root)
-	var box := _make_center_box(_gameover_root, 28)
-
-	var title := _make_label("GAME OVER", 76)
-	title.add_theme_color_override("font_color", Color("ff5a5a"))
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(title)
-
-	_gameover_stats = _make_label("", 38)
+	_gameover_stats = Label.new()
 	_gameover_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(_gameover_stats)
+	g_vbox.add_child(_gameover_stats)
 
-	_gameover_best = _make_label("", 28)
-	_gameover_best.add_theme_color_override("font_color", Color("ffd23d"))
-	_gameover_best.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(_gameover_best)
+	var btn_restart_g := Button.new()
+	btn_restart_g.text = "Играть снова"
+	btn_restart_g.custom_minimum_size = Vector2(0, 68)
+	btn_restart_g.pressed.connect(func() -> void:
+		get_tree().paused = false
+		restart_pressed.emit()
+	)
+	g_vbox.add_child(btn_restart_g)
 
-	var again := _make_button("Заново", Vector2(460, 120), 44)
-	again.pressed.connect(func() -> void: restart_pressed.emit())
-	box.add_child(again)
+	var btn_menu_g := Button.new()
+	btn_menu_g.text = "В меню"
+	btn_menu_g.custom_minimum_size = Vector2(0, 68)
+	btn_menu_g.pressed.connect(func() -> void:
+		get_tree().paused = false
+		menu_pressed.emit()
+	)
+	g_vbox.add_child(btn_menu_g)
 
-	var menu := _make_button("В меню", Vector2(460, 100), 36)
-	menu.pressed.connect(func() -> void: menu_pressed.emit())
-	box.add_child(menu)
+func _create_modal_backdrop(parent: Control) -> ColorRect:
+	var rect := ColorRect.new()
+	rect.color = Color(0.05, 0.06, 0.09, 0.78)
+	rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	rect.visible = false
+	rect.process_mode = Node.PROCESS_MODE_ALWAYS
+	parent.add_child(rect)
+	return rect
 
+func update_hp(current_hp: int, max_hp: int) -> void:
+	_hp_bar.max_value = maxi(1, max_hp)
+	_hp_bar.value = clampi(current_hp, 0, max_hp)
 
-func _make_overlay(parent: Control) -> Control:
-	var c := Control.new()
-	c.visible = false
-	c.mouse_filter = Control.MOUSE_FILTER_STOP
-	parent.add_child(c)
-	c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.72)
-	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	c.add_child(dim)
-	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	return c
+func update_xp(current_xp: int, next_level_xp: int) -> void:
+	_xp_bar.max_value = maxi(1, next_level_xp)
+	_xp_bar.value = clampi(current_xp, 0, next_level_xp)
 
+func update_score_and_time(score: int, elapsed_seconds: float) -> void:
+	_score_label.text = "Очки: %d" % score
+	var total_sec := int(floor(elapsed_seconds))
+	var mins := floori(float(total_sec) / 60.0)
+	var secs := total_sec % 60
+	_timer_label.text = "%02d:%02d" % [mins, secs]
 
-func _make_center_box(overlay: Control, separation: int) -> VBoxContainer:
-	var center := CenterContainer.new()
-	overlay.add_child(center)
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", separation)
-	center.add_child(box)
-	return box
+func update_combo(count: int, multiplier: float, _timer_ratio: float) -> void:
+	if count <= 1:
+		_combo_label.visible = false
+		return
+	_combo_label.visible = true
+	_combo_label.text = "Комбо x%d (Опыт x%.2f)" % [count, multiplier]
 
+func show_boss_bar(boss_name: String, current_hp: int, max_hp: int) -> void:
+	_boss_panel.visible = true
+	_boss_name_label.text = boss_name
+	_boss_hp_bar.max_value = maxi(1, max_hp)
+	_boss_hp_bar.value = clampi(current_hp, 0, max_hp)
 
-func _make_button(text: String, min_size: Vector2, font_size: int) -> Button:
-	var b := Button.new()
-	b.text = text
-	b.custom_minimum_size = min_size
-	b.focus_mode = Control.FOCUS_NONE
-	b.add_theme_font_size_override("font_size", font_size)
-	b.pressed.connect(func() -> void: Sfx.play("click"))
-	return b
+func hide_boss_bar() -> void:
+	_boss_panel.visible = false
 
+func show_upgrade_choices(choices: Array[Dictionary]) -> void:
+	_was_manually_paused = _pause_overlay.visible
+	get_tree().paused = true
+	_upgrade_overlay.visible = true
+	_upgrade_input_lock = 0.28
+	_upgrade_buttons.clear()
 
-func _make_label(text: String, font_size: int) -> Label:
-	var l := Label.new()
-	l.text = text
-	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	l.add_theme_font_size_override("font_size", font_size)
-	l.add_theme_color_override("font_outline_color", Color.BLACK)
-	l.add_theme_constant_override("outline_size", 6)
-	return l
+	for child in _upgrade_box.get_children():
+		child.queue_free()
 
+	var header := Label.new()
+	header.text = "НОВЫЙ УРОВЕНЬ — ВЫБЕРИ УЛУЧШЕНИЕ"
+	header.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_upgrade_box.add_child(header)
 
-func _make_bar(fill_color: Color, height: float) -> ProgressBar:
-	var bar := ProgressBar.new()
-	bar.custom_minimum_size = Vector2(0, height)
-	bar.show_percentage = false
-	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var bg := StyleBoxFlat.new()
-	bg.bg_color = Color(0, 0, 0, 0.55)
-	bg.set_corner_radius_all(8)
-	var fg := StyleBoxFlat.new()
-	fg.bg_color = fill_color
-	fg.set_corner_radius_all(8)
-	bar.add_theme_stylebox_override("background", bg)
-	bar.add_theme_stylebox_override("fill", fg)
-	return bar
+	for item in choices:
+		var id: String = str(item.get("id", ""))
+		var title: String = str(item.get("title", id))
+		var desc: String = str(item.get("desc", ""))
 
+		var btn := Button.new()
+		btn.text = "%s\n%s" % [title, desc]
+		btn.custom_minimum_size = Vector2(0, 92)
+		btn.disabled = true
+		btn.process_mode = Node.PROCESS_MODE_ALWAYS
+		btn.pressed.connect(func() -> void:
+			_on_upgrade_selected(id)
+		)
+		_upgrade_box.add_child(btn)
+		_upgrade_buttons.append(btn)
 
-# ---------- Публичное API ----------
+func _on_upgrade_selected(id: String) -> void:
+	if _upgrade_input_lock > 0.0:
+		return
+	_upgrade_overlay.visible = false
+	if _was_manually_paused:
+		get_tree().paused = true
+	else:
+		get_tree().paused = false
+	upgrade_chosen.emit(id)
 
-func set_hp(cur: int, maxv: int) -> void:
-	_hp_bar.max_value = maxv
-	_hp_bar.value = cur
-	_hp_label.text = "HP %d / %d" % [cur, maxv]
+func show_pause_menu() -> void:
+	_pause_overlay.visible = true
+	get_tree().paused = true
+	pause_pressed.emit()
 
+func _on_pause_button_pressed() -> void:
+	if _upgrade_overlay.visible or _gameover_overlay.visible:
+		return
+	if _pause_overlay.visible:
+		_on_resume_button_pressed()
+	else:
+		show_pause_menu()
 
-func set_xp(cur: int, need: int, lvl: int) -> void:
-	_xp_bar.max_value = need
-	_xp_bar.value = cur
-	_level_label.text = "Ур. %d" % lvl
+func _on_resume_button_pressed() -> void:
+	_pause_overlay.visible = false
+	if not _upgrade_overlay.visible:
+		get_tree().paused = false
+	resume_pressed.emit()
 
+func show_game_over(score: int, kills: int, elapsed_seconds: float, best_score: int) -> void:
+	_upgrade_overlay.visible = false
+	_pause_overlay.visible = false
+	_gameover_overlay.visible = true
+	get_tree().paused = true
 
-func set_kills(n: int) -> void:
-	_kills_label.text = "Убито: %d" % n
-
-
-func set_time(t: float) -> void:
-	_time_label.text = "Время " + SaveData.fmt_time(t)
-
-
-func is_point_on_button(pos: Vector2) -> bool:
-	return _pause_btn.get_global_rect().has_point(pos)
-
-
-func flash_damage() -> void:
-	if _flash_tween != null and _flash_tween.is_valid():
-		_flash_tween.kill()
-	_flash_rect.color.a = 0.35
-	_flash_tween = create_tween()
-	_flash_tween.tween_property(_flash_rect, "color:a", 0.0, 0.35)
-
-
-func show_pause(on: bool) -> void:
-	_pause_root.visible = on
-
-
-func show_levelup(lvl: int, choices: Array) -> void:
-	_choices = choices
-	_levelup_title.text = "УРОВЕНЬ %d!\nВыбери улучшение" % lvl
-	for i in _levelup_buttons.size():
-		var b := _levelup_buttons[i]
-		if i < choices.size():
-			b.visible = true
-			b.text = "%s\n%s" % [choices[i]["title"], choices[i]["desc"]]
-		else:
-			b.visible = false
-	_levelup_root.visible = true
-
-
-func hide_levelup() -> void:
-	_levelup_root.visible = false
-
-
-func show_game_over(time_alive: float, kills: int, lvl: int, records: Dictionary) -> void:
-	var t_mark := "  (рекорд!)" if records.get("time", false) else ""
-	var k_mark := "  (рекорд!)" if records.get("kills", false) else ""
-	var l_mark := "  (рекорд!)" if records.get("level", false) else ""
-	_gameover_stats.text = "Время: %s%s\nУбито жуков: %d%s\nУровень: %d%s" % [
-		SaveData.fmt_time(time_alive), t_mark, kills, k_mark, lvl, l_mark]
-	_gameover_best.text = "Лучшее: %s  |  %d убито  |  ур. %d" % [
-		SaveData.fmt_time(SaveData.best_time), SaveData.best_kills, SaveData.best_level]
-	_gameover_root.visible = true
-
-
-func _on_choice_pressed(i: int) -> void:
-	if i < _choices.size():
-		upgrade_chosen.emit(_choices[i]["id"])
+	var total_sec := int(floor(elapsed_seconds))
+	_gameover_stats.text = "Счёт: %d (Рекорд: %d)\nУничтожено жуков: %d\nВремя: %02d:%02d" % [
+		score,
+		best_score,
+		kills,
+		floori(float(total_sec) / 60.0),
+		total_sec % 60
+	]

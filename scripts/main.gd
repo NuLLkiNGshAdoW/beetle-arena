@@ -6,22 +6,14 @@ const Spawner = preload("res://scripts/spawner.gd")
 const Gem = preload("res://scripts/gem.gd")
 const Joystick = preload("res://scripts/joystick.gd")
 const Hud = preload("res://scripts/hud.gd")
+const Bullet = preload("res://scripts/bullet.gd")
+const HazardZone = preload("res://scripts/hazard_zone.gd")
+const EnemyProjectile = preload("res://scripts/enemy_projectile.gd")
+const Upgrades = preload("res://scripts/upgrades.gd")
 const Sfx = preload("res://scripts/sfx.gd")
-const Fx = preload("res://scripts/fx.gd")
 const SaveData = preload("res://scripts/save_data.gd")
 
 const MENU_SCENE := "res://menu.tscn"
-
-const UPGRADES := [
-	{"id": "fire_rate", "title": "Скорострельность", "desc": "+20% к скорости стрельбы"},
-	{"id": "move_speed", "title": "Ускорение", "desc": "+15% к скорости бега"},
-	{"id": "damage", "title": "Мощные пули", "desc": "+1 к урону пули"},
-	{"id": "heal", "title": "Аптечка", "desc": "Восстановить 30% HP"},
-	{"id": "multishot", "title": "Веер пуль", "desc": "+1 пуля за выстрел (макс. 3)"},
-	{"id": "pierce", "title": "Пробивание", "desc": "Пули пробивают ещё 1 врага"},
-	{"id": "magnet", "title": "Магнит", "desc": "+40% радиус подбора кристаллов"},
-	{"id": "ricochet", "title": "Рикошет", "desc": "Пули отскакивают к ближайшим врагам"},
-]
 
 var player
 var spawner
@@ -33,45 +25,45 @@ var bullets_root: Node2D
 
 var time_alive := 0.0
 var kills := 0
+var score := 0
 var level := 1
 var xp := 0
-var xp_needed := 5
+var xp_needed := 100
 var pending_levelups := 0
 var game_over := false
-
 var _choosing := false
-var _manual_pause := false
-var _last_second := -1
 
 
 func _ready() -> void:
-	Engine.time_scale = 1.0
 	SaveData.ensure()
+	Engine.time_scale = 1.0
+	get_tree().paused = false
 	RenderingServer.set_default_clear_color(Color("07080d"))
+	add_child(Sfx.new())
 
-	var sfx := Sfx.new()
-	sfx.name = "Sfx"
-	add_child(sfx)
+	var arena := Arena.new()
+	arena.name = "Arena"
+	add_child(arena)
 
-	add_child(Arena.new())
 	gems_root = _make_container("Gems")
 	enemies_root = _make_container("Enemies")
+	bullets_root = _make_container("Bullets")
 
 	player = Player.new()
 	player.name = "Player"
+	player.apply_class_preset("scout")
 	add_child(player)
-
-	bullets_root = _make_container("Bullets")
-	player.bullet_container = bullets_root
 	player.died.connect(_on_player_died)
-	player.damaged.connect(_on_player_damaged)
+	player.shoot_requested.connect(_on_player_shoot_requested)
 
 	spawner = Spawner.new()
 	spawner.name = "Spawner"
-	spawner.player = player
-	spawner.enemies_root = enemies_root
 	add_child(spawner)
+	spawner.setup(enemies_root, player)
 	spawner.enemy_killed.connect(_on_enemy_killed)
+	spawner.hazard_spawn_requested.connect(_on_hazard_spawn_requested)
+	spawner.boss_spawned.connect(_on_boss_spawned)
+	spawner.acid_shot_requested.connect(_on_acid_shot_requested)
 
 	var touch_layer := CanvasLayer.new()
 	touch_layer.layer = 5
@@ -87,43 +79,63 @@ func _ready() -> void:
 	hud.resume_pressed.connect(_toggle_pause)
 	hud.restart_pressed.connect(_on_restart_pressed)
 	hud.menu_pressed.connect(_on_menu_pressed)
-	hud.back_requested.connect(_on_back_requested)
-	hud.focus_lost.connect(_on_focus_lost)
-	player.hp_changed.connect(hud.set_hp)
-	joystick.is_blocked = hud.is_point_on_button
-
-	hud.set_hp(player.hp, player.max_hp)
-	hud.set_xp(xp, xp_needed, level)
-	hud.set_kills(kills)
-	hud.set_time(0.0)
+	player.hp_changed.connect(hud.update_hp)
+	hud.update_hp(player.hp, player.max_hp)
+	hud.update_xp(xp, xp_needed)
+	hud.update_score_and_time(score, 0.0)
 
 
 func _make_container(container_name: String) -> Node2D:
-	var n := Node2D.new()
-	n.name = container_name
-	add_child(n)
-	return n
+	var container := Node2D.new()
+	container.name = container_name
+	add_child(container)
+	return container
 
 
 func _process(delta: float) -> void:
 	if game_over:
 		return
 	time_alive += delta
-	player.input_vector = joystick.direction
-	var sec := int(time_alive)
-	if sec != _last_second:
-		_last_second = sec
-		hud.set_time(time_alive)
+	player.set_joystick_direction(joystick.get_direction())
+	hud.update_score_and_time(score, time_alive)
+	hud.update_combo(pending_levelups, 1.0, 0.0)
 
 
-# ---------- Враги и опыт ----------
+func _on_player_shoot_requested(origin: Vector2, direction: Vector2) -> void:
+	var spread_count: int = int(player.multishot)
+	var spread_step := deg_to_rad(10.0)
+	for i in spread_count:
+		var spread_index := i - (spread_count - 1) * 0.5
+		var bullet_dir := direction.rotated(spread_step * spread_index)
+		var bullet := Bullet.new()
+		bullet.configure(
+			origin,
+			bullet_dir,
+			player.bullet_speed,
+			player.bullet_damage,
+			player.pierce,
+			player.ricochet,
+			260.0,
+			0.75
+		)
+		bullet.enemy_hit.connect(_on_bullet_enemy_hit)
+		bullet.expired.connect(func(_bullet: Node) -> void: pass)
+		bullets_root.add_child(bullet)
+	Sfx.play("shoot")
+
+
+func _on_bullet_enemy_hit(enemy: Node, damage: int, _hit_pos: Vector2, _bounces_left: int) -> void:
+	if enemy != null and is_instance_valid(enemy) and enemy.has_method("take_damage"):
+		enemy.take_damage(damage)
+	Sfx.play("hit")
+
 
 func _on_enemy_killed(pos: Vector2, xp_value: int) -> void:
 	kills += 1
-	hud.set_kills(kills)
+	score += xp_value * 10
 	var gem := Gem.new()
-	gem.player = player
 	gem.value = xp_value
+	gem.player = player
 	gem.position = pos
 	gem.collected.connect(_on_gem_collected)
 	gems_root.call_deferred("add_child", gem)
@@ -135,108 +147,84 @@ func _on_gem_collected(value: int) -> void:
 	while xp >= xp_needed:
 		xp -= xp_needed
 		level += 1
-		xp_needed = int(xp_needed * 1.3) + 2
+		xp_needed = int(xp_needed * 1.25) + 20
 		pending_levelups += 1
-	hud.set_xp(xp, xp_needed, level)
-	if pending_levelups > 0 and not _choosing and not game_over:
+	hud.update_xp(xp, xp_needed)
+	if pending_levelups > 0 and not _choosing:
 		_show_levelup()
 
 
-func _on_player_damaged() -> void:
-	hud.flash_damage()
+func _on_hazard_spawn_requested(player_pos: Vector2, minutes: float) -> void:
+	var zone := HazardZone.new()
+	zone.name = "HazardZone"
+	add_child(zone)
+	zone.setup_random_position(
+		player_pos,
+		84.0 - minf(16.0, minutes * 3.0),
+		7.5 + minf(2.5, minutes * 0.5)
+	)
 
 
-# ---------- Улучшения ----------
+func _on_acid_shot_requested(origin: Vector2, direction: Vector2, damage: int, is_boss: bool) -> void:
+	var projectile := EnemyProjectile.new()
+	projectile.configure(origin, direction, 340.0 if not is_boss else 410.0, damage, is_boss)
+	add_child(projectile)
 
-func _is_available(id: String) -> bool:
-	match id:
-		"multishot":
-			return player.projectiles < 3
-		"pierce":
-			return player.pierce < 3
-		"ricochet":
-			return player.ricochet < 3
-		"heal":
-			return player.hp < player.max_hp
-	return true
+
+func _on_boss_spawned(boss: Node) -> void:
+	if boss != null and boss.has_method("get"):
+		boss.damaged.connect(_on_boss_damaged.bind(boss))
+
+
+func _on_boss_damaged(current_hp: int, max_hp: int, _kind: int, boss: Node) -> void:
+	if boss != null and is_instance_valid(boss):
+		hud.show_boss_bar("БОСС ЖУКОВ", current_hp, max_hp)
+		if current_hp <= 0:
+			hud.hide_boss_bar()
 
 
 func _show_levelup() -> void:
 	_choosing = true
-	joystick.reset()
-	get_tree().paused = true
-	var pool: Array = UPGRADES.filter(func(u: Dictionary) -> bool: return _is_available(u["id"]))
-	pool.shuffle()
+	var state := {
+		"hp": player.hp,
+		"max_hp": player.max_hp,
+		"multishot": player.multishot,
+		"pierce": player.pierce,
+		"ricochet": player.ricochet,
+		"bullet_damage": player.bullet_damage,
+	}
+	hud.show_upgrade_choices(Upgrades.new().pick_choices(state, 3))
 	Sfx.play("levelup")
-	hud.show_levelup(level, pool.slice(0, 3))
 
 
 func _on_upgrade_chosen(id: String) -> void:
-	match id:
-		"fire_rate":
-			player.fire_interval /= 1.2
-		"move_speed":
-			player.move_speed *= 1.15
-		"damage":
-			player.bullet_damage += 1
-		"heal":
-			player.heal_percent(0.3)
-		"multishot":
-			player.projectiles += 1
-		"pierce":
-			player.pierce += 1
-		"magnet":
-			player.magnet_radius *= 1.4
-		"ricochet":
-			player.ricochet += 1
+	player.apply_upgrade(id)
 	pending_levelups -= 1
-	hud.hide_levelup()
+	hud.update_hp(player.hp, player.max_hp)
 	if pending_levelups > 0:
 		_show_levelup()
 	else:
 		_choosing = false
-		get_tree().paused = _manual_pause
 
-
-# ---------- Пауза ----------
 
 func _toggle_pause() -> void:
 	if game_over or _choosing:
 		return
-	_manual_pause = not _manual_pause
-	joystick.reset()
-	hud.show_pause(_manual_pause)
-	get_tree().paused = _manual_pause
+	joystick.reset_stick()
 
 
-func _on_back_requested() -> void:
+func _on_player_died(_pos: Vector2, _xp: int) -> void:
 	if game_over:
-		_on_menu_pressed()
-	else:
-		_toggle_pause()
-
-
-func _on_focus_lost() -> void:
-	if not _manual_pause and not game_over and not _choosing:
-		_toggle_pause()
-
-
-# ---------- Конец игры ----------
-
-func _on_player_died() -> void:
+		return
 	game_over = true
-	spawner.active = false
-	joystick.reset()
+	spawner.is_running = false
 	Sfx.play("gameover")
-	Fx.burst(player.global_position, Color("4fc3f7"), 40, 420.0, 9.0, 0.8)
-	player.camera.shake(24.0)
-	# Небольшая пауза, чтобы успел сыграть взрыв, потом экран Game Over
-	get_tree().create_timer(0.9).timeout.connect(_show_game_over)
+	get_tree().create_timer(0.8).timeout.connect(_show_game_over)
 
 
 func _show_game_over() -> void:
-	var records := SaveData.record_run(time_alive, kills, level)
-	hud.show_game_over(time_alive, kills, level, records)
+	SaveData.record_run(time_alive, kills, level)
+	hud.show_game_over(score, kills, time_alive, SaveData.best_kills)
 	get_tree().paused = true
 
 

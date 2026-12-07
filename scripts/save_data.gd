@@ -1,6 +1,4 @@
 extends RefCounted
-# Статический помощник: рекорды и настройки в user://save.cfg
-# Использование: const SaveData = preload("res://scripts/save_data.gd")
 
 const PATH := "user://save.cfg"
 
@@ -42,10 +40,9 @@ static func save() -> void:
 	cfg.save(PATH)
 
 
-# Возвращает, какие рекорды побиты: {"time": bool, "kills": bool, "level": bool}
 static func record_run(time: float, kills: int, level: int) -> Dictionary:
 	ensure()
-	var res := {
+	var result := {
 		"time": time > best_time,
 		"kills": kills > best_kills,
 		"level": level > best_level,
@@ -56,8 +53,8 @@ static func record_run(time: float, kills: int, level: int) -> Dictionary:
 	games += 1
 	total_kills += kills
 	save()
-	return res
+	return result
 
 
-static func fmt_time(t: float) -> String:
-	return "%02d:%02d" % [floori(t / 60.0), int(t) % 60]
+static func fmt_time(time: float) -> String:
+	return "%02d:%02d" % [floori(time / 60.0), int(time) % 60]
