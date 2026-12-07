@@ -1,6 +1,7 @@
 extends RefCounted
 
 const PATH := "user://save.cfg"
+const BACKUP_PATH := "user://save.cfg.backup"
 
 static var loaded := false
 static var best_time := 0.0
@@ -11,6 +12,8 @@ static var total_kills := 0
 static var sound_on := true
 static var vibration_on := true
 static var difficulty := "normal"
+static var quality := "medium"
+static var language := "ru"
 static var coins := 0
 static var upgrade_levels := {
 	"max_hp": 0,
@@ -41,7 +44,12 @@ static func ensure() -> void:
 		return
 	loaded = true
 	var cfg := ConfigFile.new()
-	if cfg.load(PATH) != OK:
+	var err := cfg.load(PATH)
+	if err != OK:
+		_restore_backup()
+		cfg = ConfigFile.new()
+		err = cfg.load(PATH)
+	if err != OK:
 		return
 	best_time = float(cfg.get_value("records", "best_time", 0.0))
 	best_kills = int(cfg.get_value("records", "best_kills", 0))
@@ -53,6 +61,12 @@ static func ensure() -> void:
 	difficulty = str(cfg.get_value("settings", "difficulty", "normal"))
 	if difficulty not in ["easy", "normal", "hard"]:
 		difficulty = "normal"
+	quality = str(cfg.get_value("settings", "quality", "medium"))
+	if quality not in ["low", "medium", "high"]:
+		quality = "medium"
+	language = str(cfg.get_value("settings", "language", "ru"))
+	if language not in ["ru", "en"]:
+		language = "ru"
 	coins = maxi(0, int(cfg.get_value("meta", "coins", 0)))
 	coins_earned = maxi(0, int(cfg.get_value("meta", "coins_earned", 0)))
 	var saved_levels = cfg.get_value("meta", "upgrades", upgrade_levels)
@@ -75,11 +89,44 @@ static func save() -> void:
 	cfg.set_value("settings", "sound_on", sound_on)
 	cfg.set_value("settings", "vibration_on", vibration_on)
 	cfg.set_value("settings", "difficulty", difficulty)
+	cfg.set_value("settings", "quality", quality)
+	cfg.set_value("settings", "language", language)
 	cfg.set_value("meta", "coins", coins)
 	cfg.set_value("meta", "upgrades", upgrade_levels)
 	cfg.set_value("meta", "coins_earned", coins_earned)
 	cfg.set_value("meta", "achievements", achievements)
-	cfg.save(PATH)
+	if cfg.save(PATH) == OK:
+		_create_backup()
+
+
+static func _create_backup() -> void:
+	if not FileAccess.file_exists(PATH):
+		return
+	var source := FileAccess.open(PATH, FileAccess.READ)
+	if source == null:
+		return
+	var backup := FileAccess.open(BACKUP_PATH, FileAccess.WRITE)
+	if backup == null:
+		source.close()
+		return
+	backup.store_buffer(source.get_buffer(source.get_length()))
+	source.close()
+	backup.close()
+
+
+static func _restore_backup() -> void:
+	if not FileAccess.file_exists(BACKUP_PATH):
+		return
+	var backup := FileAccess.open(BACKUP_PATH, FileAccess.READ)
+	if backup == null:
+		return
+	var main := FileAccess.open(PATH, FileAccess.WRITE)
+	if main == null:
+		backup.close()
+		return
+	main.store_buffer(backup.get_buffer(backup.get_length()))
+	main.close()
+	backup.close()
 
 
 static func record_run(time: float, kills: int, level: int) -> Dictionary:
@@ -118,6 +165,26 @@ static func get_difficulty_multipliers() -> Dictionary:
 		"hard":
 			return {"hp": 1.25, "damage": 1.20, "spawn": 0.85}
 	return {"hp": 1.0, "damage": 1.0, "spawn": 1.0}
+
+
+static func get_quality_name(id: String = quality) -> String:
+	match id:
+		"low":
+			return "Низкое"
+		"high":
+			return "Высокое"
+	return "Среднее"
+
+
+static func apply_quality() -> void:
+	ensure()
+	match quality:
+		"low":
+			Engine.max_fps = 30
+		"high":
+			Engine.max_fps = 60
+		_:
+			Engine.max_fps = 45
 
 
 static func add_coins(amount: int) -> void:

@@ -18,10 +18,15 @@ var _coins_label: Label
 var _shop_buttons: Dictionary = {}
 var _difficulty_label: Label
 var _difficulty_buttons: Dictionary = {}
+var _quality_label: Label
+var _quality_buttons: Dictionary = {}
+var _language_label: Label
+var _language_buttons: Dictionary = {}
 
 
 func _ready() -> void:
 	SaveData.ensure()
+	SaveData.apply_quality()
 	Engine.time_scale = 1.0
 	get_tree().paused = false
 	add_child(Sfx.new())
@@ -109,6 +114,33 @@ func _build_menu() -> void:
 		difficulty_button.pressed.connect(_set_difficulty.bind(difficulty_id))
 		settings_box.add_child(difficulty_button)
 		_difficulty_buttons[difficulty_id] = difficulty_button
+
+	_quality_label = _make_label("", 32)
+	_quality_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	settings_box.add_child(_quality_label)
+	for item in [
+		{"id": "low", "title": "Качество: Низкое"},
+		{"id": "medium", "title": "Качество: Среднее"},
+		{"id": "high", "title": "Качество: Высокое"},
+	]:
+		var quality_id := str(item["id"])
+		var quality_button := _make_button(str(item["title"]), Vector2(480, 82), 34)
+		quality_button.pressed.connect(_set_quality.bind(quality_id))
+		settings_box.add_child(quality_button)
+		_quality_buttons[quality_id] = quality_button
+
+	_language_label = _make_label("", 32)
+	_language_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	settings_box.add_child(_language_label)
+	for item in [
+		{"id": "ru", "title": "Русский"},
+		{"id": "en", "title": "English"},
+	]:
+		var language_id := str(item["id"])
+		var language_button := _make_button(str(item["title"]), Vector2(480, 82), 34)
+		language_button.pressed.connect(_set_language.bind(language_id))
+		settings_box.add_child(language_button)
+		_language_buttons[language_id] = language_button
 
 	var settings_back := _make_button("Назад", Vector2(400, 100), 38)
 	settings_back.pressed.connect(_show_main)
@@ -299,12 +331,37 @@ func _refresh_settings() -> void:
 	for id in _difficulty_buttons.keys():
 		var button: Button = _difficulty_buttons[id]
 		button.disabled = str(id) == SaveData.difficulty
+	_quality_label.text = "Графика: " + SaveData.get_quality_name()
+	for id in _quality_buttons.keys():
+		var button: Button = _quality_buttons[id]
+		button.disabled = str(id) == SaveData.quality
+	_language_label.text = "Язык: " + ("Русский" if SaveData.language == "ru" else "English")
+	for id in _language_buttons.keys():
+		var button: Button = _language_buttons[id]
+		button.disabled = str(id) == SaveData.language
 
 
 func _set_difficulty(id: String) -> void:
 	if id not in ["easy", "normal", "hard"]:
 		return
 	SaveData.difficulty = id
+	SaveData.save()
+	_refresh_settings()
+
+
+func _set_quality(id: String) -> void:
+	if id not in ["low", "medium", "high"]:
+		return
+	SaveData.quality = id
+	SaveData.save()
+	SaveData.apply_quality()
+	_refresh_settings()
+
+
+func _set_language(id: String) -> void:
+	if id not in ["ru", "en"]:
+		return
+	SaveData.language = id
 	SaveData.save()
 	_refresh_settings()
 

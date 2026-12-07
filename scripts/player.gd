@@ -23,15 +23,23 @@ var radius: float = 20.0
 var shell_color: Color = Color(0.28, 0.82, 0.95, 1.0)
 var joystick_dir: Vector2 = Vector2.ZERO
 var camera: Camera2D
+var shield := 0
+var regen := 0
+var orbitals := 0
+var orbital_damage := 8
 
 var _fire_timer: float = 0.0
 var _invuln_timer: float = 0.0
 var _shape: CollisionShape2D
+var _shield_hp := 0
+var _regen_timer := 0.0
+var _orbital_timer := 0.0
+var _orbital_angle := 0.0
 
 func _ready() -> void:
 	add_to_group("player")
 	collision_layer = 1
-	collision_mask = 2 | 8
+	collision_mask = 2 | 4 | 8
 
 	_shape = CollisionShape2D.new()
 	var circle := CircleShape2D.new()
@@ -95,10 +103,40 @@ func apply_upgrade(id: String) -> void:
 			magnet_radius = minf(340.0, magnet_radius + 45.0)
 		"ricochet":
 			ricochet = mini(3, ricochet + 1)
+		"shield":
+			shield = mini(3, shield + 1)
+			_shield_hp = shield * 15
+		"regen":
+			regen = mini(3, regen + 1)
+		"orbitals":
+			orbitals = mini(3, orbitals + 1)
+			orbital_damage += 3
 
 func _physics_process(delta: float) -> void:
 	if _invuln_timer > 0.0:
 		_invuln_timer = maxf(0.0, _invuln_timer - delta)
+
+	if regen > 0:
+		_regen_timer -= delta
+		if _regen_timer <= 0.0:
+			_regen_timer = 1.0
+			hp = mini(max_hp, hp + regen)
+			hp_changed.emit(hp, max_hp)
+
+	_orbital_angle += delta * 1.8
+	if orbitals > 0:
+		_orbital_timer -= delta
+		if _orbital_timer <= 0.0:
+			_orbital_timer = 0.55
+			for node in get_tree().get_nodes_in_group("enemies"):
+				if node == null or not is_instance_valid(node) or not (node is Node2D):
+					continue
+				var enemy_2d := node as Node2D
+				if enemy_2d.has_method("is_dead") and enemy_2d.is_dead():
+					continue
+				if global_position.distance_to(enemy_2d.global_position) <= 82.0:
+					if enemy_2d.has_method("take_damage"):
+						enemy_2d.take_damage(orbital_damage)
 
 	var input_vec := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
 	if input_vec == Vector2.ZERO and joystick_dir != Vector2.ZERO:
@@ -150,7 +188,12 @@ func _find_nearest_enemy() -> Node2D:
 func take_damage(amount: int) -> void:
 	if _invuln_timer > 0.0 or amount <= 0 or hp <= 0:
 		return
-	hp = maxi(0, hp - amount)
+	var remaining := amount
+	if _shield_hp > 0:
+		var absorbed := mini(_shield_hp, remaining)
+		_shield_hp -= absorbed
+		remaining -= absorbed
+	hp = maxi(0, hp - remaining)
 	_invuln_timer = 0.55
 	hp_changed.emit(hp, max_hp)
 	if hp <= 0:
@@ -164,3 +207,9 @@ func _draw() -> void:
 	draw_circle(Vector2.ZERO, radius, body)
 	draw_arc(Vector2.ZERO, radius, 0.0, TAU, 28, Color.WHITE, 2.5)
 	draw_line(Vector2.ZERO, Vector2(0.0, -radius - 6.0), Color(1.0, 0.95, 0.6, 0.95), 3.5)
+	if _shield_hp > 0:
+		draw_arc(Vector2.ZERO, radius + 10.0, 0.0, TAU, 32, Color(0.45, 0.78, 1.0, 0.75), 4.0)
+	for i in orbitals:
+		var angle := _orbital_angle + TAU * float(i) / float(orbitals)
+		var pos := Vector2.from_angle(angle) * 76.0
+		draw_circle(pos, 8.0, Color(0.75, 0.95, 1.0, 0.95))

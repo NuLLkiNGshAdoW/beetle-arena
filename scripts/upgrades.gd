@@ -5,6 +5,9 @@ signal upgrade_chosen(id: String)
 const MAX_MULTISHOT: int = 3
 const MAX_PIERCE: int = 3
 const MAX_RICOCHET: int = 3
+const MAX_SHIELD: int = 3
+const MAX_REGEN: int = 3
+const MAX_ORBITALS: int = 3
 
 const BASE_DEFS: Array[Dictionary] = [
 	{
@@ -46,6 +49,21 @@ const BASE_DEFS: Array[Dictionary] = [
 		"id": "ricochet",
 		"title": "Рикошет",
 		"desc": "Пули отскакивают к ближайшим врагам (макс. 3)"
+	},
+	{
+		"id": "shield",
+		"title": "Щит",
+		"desc": "Поглощает часть входящего урона"
+	},
+	{
+		"id": "regen",
+		"title": "Регенерация",
+		"desc": "Восстанавливает здоровье со временем"
+	},
+	{
+		"id": "orbitals",
+		"title": "Орбитали",
+		"desc": "Вращающиеся сферы повреждают врагов"
 	}
 ]
 
@@ -68,6 +86,9 @@ func get_available_upgrades(state: Dictionary) -> Array[Dictionary]:
 	var multishot: int = int(state.get("multishot", 1))
 	var pierce: int = int(state.get("pierce", 0))
 	var ricochet: int = int(state.get("ricochet", 0))
+	var shield: int = int(state.get("shield", 0))
+	var regen: int = int(state.get("regen", 0))
+	var orbitals: int = int(state.get("orbitals", 0))
 	var has_storm_volley: bool = bool(state.get("synergy_storm_volley", false))
 	var has_heavy_lance: bool = bool(state.get("synergy_heavy_lance", false))
 
@@ -81,6 +102,12 @@ func get_available_upgrades(state: Dictionary) -> Array[Dictionary]:
 		if id == "pierce" and pierce >= MAX_PIERCE:
 			continue
 		if id == "ricochet" and ricochet >= MAX_RICOCHET:
+			continue
+		if id == "shield" and shield >= MAX_SHIELD:
+			continue
+		if id == "regen" and regen >= MAX_REGEN:
+			continue
+		if id == "orbitals" and orbitals >= MAX_ORBITALS:
 			continue
 		result.append(item.duplicate(true))
 

@@ -51,7 +51,7 @@ var _boss_pattern_index: int = 0
 func _ready() -> void:
 	add_to_group("enemies")
 	collision_layer = 2
-	collision_mask = 1 | 2
+	collision_mask = 1 | 2 | 4
 
 	_shape = CollisionShape2D.new()
 	var circle := CircleShape2D.new()
