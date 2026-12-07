@@ -293,9 +293,6 @@ func _show_levelup() -> void:
 		"regen": player.regen,
 		"orbitals": player.orbitals,
 		"crit_chance": player.crit_chance,
-		"shield": player.shield,
-		"regen": player.regen,
-		"orbitals": player.orbitals,
 		"synergy_vital_aegis": player.synergy_vital_aegis,
 		"synergy_star_crit": player.synergy_star_crit,
 	}

@@ -285,9 +285,9 @@ func show_upgrade_choices(choices: Array[Dictionary]) -> void:
 		var id: String = str(item.get("id", ""))
 		var title: String = str(item.get("title", id))
 		var desc: String = str(item.get("desc", ""))
-		var rarity := item.get("rarity", {})
-		var rarity_title := str(rarity.get("title", ""))
-		var rarity_id := str(rarity.get("id", "common"))
+		var rarity: Dictionary = item.get("rarity", {}) as Dictionary
+		var rarity_title: String = str(rarity.get("title", ""))
+		var rarity_id: String = str(rarity.get("id", "common"))
 
 		var btn := Button.new()
 		btn.text = "%s%s\n%s" % [

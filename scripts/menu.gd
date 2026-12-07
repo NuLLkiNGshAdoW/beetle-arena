@@ -231,7 +231,7 @@ func _build_profiles() -> void:
 		button.pressed.connect(_select_profile.bind(slot_number))
 		box.add_child(button)
 		_profile_buttons[slot_number] = button
-		var reset_button := _make_button("Сбросить слот", Vector2(520, 64), 26)
+		var reset_button := _make_button(Localization.text("reset_slot", SaveData.language), Vector2(520, 64), 26)
 		reset_button.pressed.connect(_request_profile_reset.bind(slot_number))
 		box.add_child(reset_button)
 		_reset_profile_buttons[slot_number] = reset_button
@@ -339,17 +339,17 @@ func _show_profiles() -> void:
 
 
 func _refresh_profiles() -> void:
-	var active_text := "Активный профиль" if SaveData.language == "ru" else "Active profile"
+	var active_text := Localization.text("active_profile", SaveData.language)
 	_profiles_label.text = "%s: %d" % [active_text, SaveData.active_slot]
 	for slot in 3:
 		var slot_number := slot + 1
 		var button: Button = _profile_buttons[slot_number]
-		var slot_text := "Слот" if SaveData.language == "ru" else "Slot"
-		var active := "  — Активный" if SaveData.language == "ru" else "  — Active"
+		var slot_text := Localization.text("slot", SaveData.language)
+		var active := "  — " + Localization.text("active", SaveData.language)
 		button.text = "%s %d%s" % [slot_text, slot_number, active if slot_number == SaveData.active_slot else ""]
 		button.disabled = slot_number == SaveData.active_slot
 		var reset_button: Button = _reset_profile_buttons[slot_number]
-		reset_button.text = "Сбросить слот"
+		reset_button.text = Localization.text("reset_slot", SaveData.language)
 		reset_button.disabled = false
 
 
@@ -362,7 +362,7 @@ func _request_profile_reset(slot: int) -> void:
 		return
 	_reset_pending_slot = slot
 	var reset_button: Button = _reset_profile_buttons[slot]
-	reset_button.text = "Нажми ещё раз для сброса"
+	reset_button.text = Localization.text("reset_confirm", SaveData.language)
 
 
 func _select_profile(slot: int) -> void:
@@ -389,7 +389,7 @@ func _refresh_achievements() -> void:
 		}
 	var lines: Array[String] = []
 	for id in definitions.keys():
-		var status := ("Получено" if SaveData.is_achievement_unlocked(id) else "Не получено") if SaveData.language == "ru" else ("Unlocked" if SaveData.is_achievement_unlocked(id) else "Locked")
+		var status := Localization.text("unlocked", SaveData.language) if SaveData.is_achievement_unlocked(id) else Localization.text("locked", SaveData.language)
 		lines.append("%s — %s" % [definitions[id], status])
 	_achievements_label.text = "\n".join(lines)
 
@@ -413,7 +413,7 @@ func _refresh_shop() -> void:
 		var button: Button = _shop_buttons[id]
 		var level := SaveData.get_upgrade_level(id)
 		if level >= 10:
-			var maximum_text := "Максимум" if SaveData.language == "ru" else "Maximum"
+			var maximum_text := Localization.text("maximum", SaveData.language)
 			button.text = "%s: %d/10\n%s" % [names[id], level, maximum_text]
 			button.disabled = true
 		else:
