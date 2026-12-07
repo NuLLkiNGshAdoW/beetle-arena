@@ -299,8 +299,40 @@ func _draw() -> void:
 	if _hit_flash > 0.0:
 		body_color = body_color.lerp(Color.WHITE, _hit_flash * 0.75)
 
-	draw_circle(Vector2.ZERO, radius, body_color)
+	var dark_color := body_color.darkened(0.42)
+
+	# Legs and antennae keep every enemy recognizable as a beetle.
+	for side in [-1.0, 1.0]:
+		for i in 3:
+			var leg_x := radius * (0.48 - 0.42 * i)
+			draw_line(
+				Vector2(leg_x, side * radius * 0.48),
+				Vector2(leg_x - radius * 0.38, side * radius * (0.92 + i * 0.06)),
+				dark_color,
+				3.0 if kind != Kind.BOSS else 5.0
+			)
+		draw_line(
+			Vector2(radius * 0.55, side * radius * 0.42),
+			Vector2(radius * 1.05, side * radius * 0.82),
+			dark_color,
+			2.5
+		)
+
+	var body_points := PackedVector2Array()
+	for i in 24:
+		var angle := TAU * i / 24.0
+		var body_width := radius * (1.18 if kind == Kind.BOSS else 1.08)
+		var body_height := radius * (0.92 if kind == Kind.BOSS else 0.82)
+		body_points.append(Vector2(cos(angle) * body_width, sin(angle) * body_height))
+	draw_colored_polygon(body_points, body_color)
 	draw_arc(Vector2.ZERO, radius, 0.0, TAU, 28, shell_accent, 3.5 if kind == Kind.BOSS else 2.5)
+	draw_line(Vector2(-radius * 0.88, 0.0), Vector2(radius * 0.42, 0.0), dark_color, 2.5)
+
+	# Head and two visible eyes.
+	var head_pos := Vector2(radius * 0.92, 0.0)
+	draw_circle(head_pos, radius * (0.52 if kind != Kind.BOSS else 0.58), dark_color)
+	draw_circle(head_pos + Vector2(radius * 0.12, -radius * 0.25), radius * 0.13, Color.WHITE)
+	draw_circle(head_pos + Vector2(radius * 0.12, radius * 0.25), radius * 0.13, Color.WHITE)
 
 	if kind == Kind.ARMORED:
 		draw_arc(Vector2.ZERO, radius * 0.68, -PI * 0.8, PI * 0.8, 16, Color(0.92, 0.96, 1.0, 0.9), 2.0)

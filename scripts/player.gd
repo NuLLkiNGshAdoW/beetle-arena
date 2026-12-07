@@ -21,6 +21,7 @@ var radius: float = 20.0
 
 var shell_color: Color = Color(0.28, 0.82, 0.95, 1.0)
 var joystick_dir: Vector2 = Vector2.ZERO
+var camera: Camera2D
 
 var _fire_timer: float = 0.0
 var _invuln_timer: float = 0.0
@@ -36,6 +37,13 @@ func _ready() -> void:
 	circle.radius = radius
 	_shape.shape = circle
 	add_child(_shape)
+
+	camera = Camera2D.new()
+	camera.name = "Camera"
+	camera.position_smoothing_enabled = true
+	camera.position_smoothing_speed = 10.0
+	add_child(camera)
+	camera.make_current()
 
 	hp_changed.emit(hp, max_hp)
 
