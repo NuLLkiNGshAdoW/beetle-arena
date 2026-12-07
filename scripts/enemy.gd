@@ -14,6 +14,13 @@ enum Kind {
 	BOSS
 }
 
+enum BossRole {
+	RUSHER,
+	SPITTER,
+	HUNTER,
+	GUARDIAN
+}
+
 enum TelegraphState {
 	NONE,
 	AIMING_ACID,
@@ -48,6 +55,8 @@ var _telegraph_dir: Vector2 = Vector2.DOWN
 var _dash_timer: float = 0.0
 var _dash_velocity: Vector2 = Vector2.ZERO
 var _boss_pattern_index: int = 0
+var boss_role: int = BossRole.RUSHER
+var boss_phase: int = 1
 
 func _ready() -> void:
 	add_to_group("enemies")
@@ -117,6 +126,23 @@ func apply_kind_preset(enemy_kind: int, elapsed_seconds: float = 0.0) -> void:
 			xp_value = 140
 			attack_cooldown = 2.4
 			preferred_range = 240.0
+			match int(floor(minutes / 2.0)) % 4:
+				1:
+					boss_role = BossRole.RUSHER
+					move_speed = 92.0
+					armor_reduction = 0.18
+				2:
+					boss_role = BossRole.SPITTER
+					preferred_range = 330.0
+					armor_reduction = 0.20
+				3:
+					boss_role = BossRole.HUNTER
+					move_speed = 110.0
+					attack_cooldown = 1.9
+				_:
+					boss_role = BossRole.GUARDIAN
+					armor_reduction = 0.38
+					radius = 48.0
 		_:
 			kind = Kind.NORMAL
 			radius = 18.0
@@ -201,7 +227,15 @@ func _physics_process(delta: float) -> void:
 				elif pattern == 1:
 					_start_telegraph(TelegraphState.AIMING_ACID, dir, 0.48)
 				else:
-					_start_telegraph(TelegraphState.AIMING_ACID, dir, 0.62)
+					match boss_role:
+						BossRole.SPITTER:
+							_start_telegraph(TelegraphState.AIMING_ACID, dir, 0.38)
+						BossRole.HUNTER:
+							_start_telegraph(TelegraphState.CHARGING_DASH, dir, 0.36)
+						BossRole.GUARDIAN:
+							_start_telegraph(TelegraphState.AIMING_ACID, dir, 0.58)
+						_:
+							_start_telegraph(TelegraphState.AIMING_ACID, dir, 0.62)
 				_boss_pattern_index += 1
 		else:
 			desired_vel = dir * move_speed
@@ -257,6 +291,17 @@ func take_damage(raw_damage: int) -> void:
 	hp = maxi(0, hp - final_damage)
 	_hit_flash = 1.0
 	damaged.emit(hp, max_hp, kind)
+
+	if kind == Kind.BOSS:
+		var hp_ratio := float(hp) / float(max_hp)
+		if hp_ratio <= 0.33:
+			boss_phase = 3
+			move_speed = maxf(move_speed, 118.0)
+			attack_cooldown = minf(attack_cooldown, 1.45)
+		elif hp_ratio <= 0.66:
+			boss_phase = 2
+			move_speed = maxf(move_speed, 98.0)
+			attack_cooldown = minf(attack_cooldown, 1.85)
 
 	if hp <= 0:
 		_is_dead = true
