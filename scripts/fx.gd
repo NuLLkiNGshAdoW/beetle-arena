@@ -18,6 +18,13 @@ static func burst(pos: Vector2, color: Color, amount: int = 12, speed: float = 2
 	var root := _root()
 	if root == null:
 		return
+	SaveData.ensure()
+	match SaveData.quality:
+		"low":
+			amount = mini(amount, 6)
+			life = minf(life, 0.28)
+		"high":
+			amount = mini(amount * 2, 32)
 	var p := CPUParticles2D.new()
 	p.one_shot = true
 	p.amount = amount

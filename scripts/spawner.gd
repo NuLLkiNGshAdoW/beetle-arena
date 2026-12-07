@@ -31,6 +31,13 @@ func setup(enemies_container: Node2D, player_target: Node2D) -> void:
 	SaveData.ensure()
 	_enemies_root = enemies_container
 	_target = player_target
+	match SaveData.quality:
+		"low":
+			max_active_enemies = 32
+		"high":
+			max_active_enemies = 64
+		_:
+			max_active_enemies = 48
 	elapsed = 0.0
 	_spawn_timer = 0.6
 	_hazard_timer = 16.0

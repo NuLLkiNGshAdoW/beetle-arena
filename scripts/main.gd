@@ -37,11 +37,19 @@ var _earned_coins := 0
 var _achievement_notifications: Array[String] = []
 var combo_tracker
 var _bullet_pool: Array[Node] = []
-const BULLET_POOL_LIMIT := 128
+var bullet_pool_limit := 128
 
 
 func _ready() -> void:
 	SaveData.ensure()
+	SaveData.apply_quality()
+	match SaveData.quality:
+		"low":
+			bullet_pool_limit = 64
+		"high":
+			bullet_pool_limit = 192
+		_:
+			bullet_pool_limit = 128
 	Engine.time_scale = 1.0
 	get_tree().paused = false
 	RenderingServer.set_default_clear_color(Color("07080d"))
@@ -152,7 +160,7 @@ func _on_bullet_expired(bullet: Node) -> void:
 func _release_bullet_to_pool(bullet: Node) -> void:
 	if bullet.has_method("release_from_scene"):
 		bullet.release_from_scene()
-	if _bullet_pool.size() < BULLET_POOL_LIMIT:
+	if _bullet_pool.size() < bullet_pool_limit:
 		if bullet.get_parent() == bullets_root:
 			bullets_root.remove_child(bullet)
 		_bullet_pool.append(bullet)
@@ -273,6 +281,8 @@ func _on_upgrade_chosen(id: String) -> void:
 func _toggle_pause() -> void:
 	if game_over or _choosing:
 		return
+	if combo_tracker != null:
+		combo_tracker.reset_combo()
 	joystick.reset_stick()
 
 
@@ -280,6 +290,8 @@ func _on_player_died(_pos: Vector2, _xp: int) -> void:
 	if game_over:
 		return
 	game_over = true
+	if combo_tracker != null:
+		combo_tracker.reset_combo()
 	spawner.is_running = false
 	Sfx.play("gameover")
 	get_tree().create_timer(0.8).timeout.connect(_show_game_over)
