@@ -17,6 +17,22 @@ static var upgrade_levels := {
 	"start_speed": 0,
 	"start_magnet": 0,
 }
+static var coins_earned := 0
+static var achievements := {
+	"survive_5m": false,
+	"kill_100": false,
+	"boss_slayer": false,
+	"first_purchase": false,
+	"collector": false,
+}
+
+const ACHIEVEMENT_REWARD := {
+	"survive_5m": 100,
+	"kill_100": 80,
+	"boss_slayer": 150,
+	"first_purchase": 25,
+	"collector": 200,
+}
 
 
 static func ensure() -> void:
@@ -34,10 +50,15 @@ static func ensure() -> void:
 	sound_on = bool(cfg.get_value("settings", "sound_on", true))
 	vibration_on = bool(cfg.get_value("settings", "vibration_on", true))
 	coins = maxi(0, int(cfg.get_value("meta", "coins", 0)))
+	coins_earned = maxi(0, int(cfg.get_value("meta", "coins_earned", 0)))
 	var saved_levels = cfg.get_value("meta", "upgrades", upgrade_levels)
 	if saved_levels is Dictionary:
 		for id in upgrade_levels.keys():
 			upgrade_levels[id] = maxi(0, mini(10, int(saved_levels.get(id, 0))))
+	var saved_achievements = cfg.get_value("meta", "achievements", achievements)
+	if saved_achievements is Dictionary:
+		for id in achievements.keys():
+			achievements[id] = bool(saved_achievements.get(id, false))
 
 
 static func save() -> void:
@@ -51,6 +72,8 @@ static func save() -> void:
 	cfg.set_value("settings", "vibration_on", vibration_on)
 	cfg.set_value("meta", "coins", coins)
 	cfg.set_value("meta", "upgrades", upgrade_levels)
+	cfg.set_value("meta", "coins_earned", coins_earned)
+	cfg.set_value("meta", "achievements", achievements)
 	cfg.save(PATH)
 
 
@@ -76,8 +99,54 @@ static func fmt_time(time: float) -> String:
 
 static func add_coins(amount: int) -> void:
 	ensure()
-	coins = maxi(0, coins + maxi(0, amount))
+	var gained := maxi(0, amount)
+	coins = maxi(0, coins + gained)
+	coins_earned += gained
+	check_achievements({})
 	save()
+
+
+static func is_achievement_unlocked(id: String) -> bool:
+	ensure()
+	return bool(achievements.get(id, false))
+
+
+static func get_unlocked_achievements() -> Dictionary:
+	ensure()
+	var result := {}
+	for id in achievements.keys():
+		result[id] = bool(achievements[id])
+	return result
+
+
+static func unlock_achievement(id: String) -> bool:
+	ensure()
+	if not achievements.has(id) or bool(achievements[id]):
+		return false
+	achievements[id] = true
+	var reward := int(ACHIEVEMENT_REWARD.get(id, 0))
+	coins += reward
+	coins_earned += reward
+	save()
+	return true
+
+
+static func check_achievements(context: Dictionary) -> Array[String]:
+	ensure()
+	var unlocked: Array[String] = []
+	var current_time := float(context.get("time", 0.0))
+	var kill_count := int(context.get("kills", total_kills))
+	if current_time >= 300.0 and unlock_achievement("survive_5m"):
+		unlocked.append("survive_5m")
+	if kill_count >= 100 and unlock_achievement("kill_100"):
+		unlocked.append("kill_100")
+	if bool(context.get("boss", false)) and unlock_achievement("boss_slayer"):
+		unlocked.append("boss_slayer")
+	if bool(context.get("purchase", false)) and unlock_achievement("first_purchase"):
+		unlocked.append("first_purchase")
+	if coins_earned >= 500 and unlock_achievement("collector"):
+		unlocked.append("collector")
+	return unlocked
 
 
 static func get_upgrade_level(id: String) -> int:

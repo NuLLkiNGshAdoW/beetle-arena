@@ -9,6 +9,8 @@ var _main_panel: Control
 var _records_panel: Control
 var _settings_panel: Control
 var _shop_panel: Control
+var _achievements_panel: Control
+var _achievements_label: Label
 var _records_label: Label
 var _sound_btn: Button
 var _vib_btn: Button
@@ -58,6 +60,10 @@ func _build_menu() -> void:
 	shop.pressed.connect(_show_shop)
 	main_box.add_child(shop)
 
+	var achievements := _make_button("Достижения", Vector2(480, 100), 38)
+	achievements.pressed.connect(_show_achievements)
+	main_box.add_child(achievements)
+
 	var settings := _make_button("Настройки", Vector2(480, 100), 38)
 	settings.pressed.connect(_show_settings)
 	main_box.add_child(settings)
@@ -92,6 +98,7 @@ func _build_menu() -> void:
 	settings_box.add_child(settings_back)
 
 	_build_shop()
+	_build_achievements()
 
 
 func _build_shop() -> void:
@@ -124,6 +131,26 @@ func _build_shop() -> void:
 	var back := _make_button("Назад", Vector2(400, 90), 36)
 	back.pressed.connect(_show_main)
 	shop_box.add_child(back)
+
+
+func _build_achievements() -> void:
+	_achievements_panel = _make_center_panel()
+	var box := _achievements_panel.get_child(0).get_child(0) as VBoxContainer
+	box.add_theme_constant_override("separation", 20)
+
+	var title := _make_label("ДОСТИЖЕНИЯ", 58)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(title)
+
+	_achievements_label = _make_label("", 30)
+	_achievements_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_achievements_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_achievements_label.custom_minimum_size = Vector2(620, 280)
+	box.add_child(_achievements_label)
+
+	var back := _make_button("Назад", Vector2(400, 90), 36)
+	back.pressed.connect(_show_main)
+	box.add_child(back)
 
 
 func _make_center_panel() -> Control:
@@ -162,6 +189,7 @@ func _show_main() -> void:
 	_records_panel.visible = false
 	_settings_panel.visible = false
 	_shop_panel.visible = false
+	_achievements_panel.visible = false
 
 
 func _show_records() -> void:
@@ -175,6 +203,7 @@ func _show_records() -> void:
 	_main_panel.visible = false
 	_records_panel.visible = true
 	_shop_panel.visible = false
+	_achievements_panel.visible = false
 
 
 func _show_settings() -> void:
@@ -182,6 +211,7 @@ func _show_settings() -> void:
 	_main_panel.visible = false
 	_settings_panel.visible = true
 	_shop_panel.visible = false
+	_achievements_panel.visible = false
 
 
 func _show_shop() -> void:
@@ -190,6 +220,31 @@ func _show_shop() -> void:
 	_records_panel.visible = false
 	_settings_panel.visible = false
 	_shop_panel.visible = true
+	_achievements_panel.visible = false
+
+
+func _show_achievements() -> void:
+	_refresh_achievements()
+	_main_panel.visible = false
+	_records_panel.visible = false
+	_settings_panel.visible = false
+	_shop_panel.visible = false
+	_achievements_panel.visible = true
+
+
+func _refresh_achievements() -> void:
+	var definitions := {
+		"survive_5m": "Выжить 5 минут",
+		"kill_100": "Уничтожить 100 жуков",
+		"boss_slayer": "Убить босса",
+		"first_purchase": "Купить первое улучшение",
+		"collector": "Получить суммарно 500 монет",
+	}
+	var lines: Array[String] = []
+	for id in definitions.keys():
+		var status := "Получено" if SaveData.is_achievement_unlocked(id) else "Не получено"
+		lines.append("%s — %s" % [definitions[id], status])
+	_achievements_label.text = "\n".join(lines)
 
 
 func _refresh_shop() -> void:
@@ -213,6 +268,7 @@ func _refresh_shop() -> void:
 
 func _purchase(id: String) -> void:
 	if SaveData.purchase_upgrade(id):
+		SaveData.check_achievements({"purchase": true})
 		Sfx.play("gem")
 	else:
 		Sfx.play("click")
@@ -244,7 +300,7 @@ func _on_play() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		if _records_panel.visible or _settings_panel.visible or _shop_panel.visible:
+		if _records_panel.visible or _settings_panel.visible or _shop_panel.visible or _achievements_panel.visible:
 			_show_main()
 		else:
 			get_tree().quit()

@@ -33,6 +33,7 @@ var pending_levelups := 0
 var game_over := false
 var _choosing := false
 var _earned_coins := 0
+var _achievement_notifications: Array[String] = []
 
 
 func _ready() -> void:
@@ -52,7 +53,7 @@ func _ready() -> void:
 
 	player = Player.new()
 	player.name = "Player"
-	player.apply_class_preset("scout")
+	player.apply_class_preset("scout", SaveData.get_unlocked_achievements())
 	add_child(player)
 	player.died.connect(_on_player_died)
 	player.shoot_requested.connect(_on_player_shoot_requested)
@@ -100,6 +101,7 @@ func _process(delta: float) -> void:
 	player.set_joystick_direction(joystick.get_direction())
 	hud.update_score_and_time(score, time_alive)
 	hud.update_combo(pending_levelups, 1.0, 0.0)
+	_check_time_achievement()
 
 
 func _on_player_shoot_requested(origin: Vector2, direction: Vector2) -> void:
@@ -145,6 +147,12 @@ func _on_enemy_killed(pos: Vector2, xp_value: int) -> void:
 	gems_root.call_deferred("add_child", gem)
 
 
+func _check_time_achievement() -> void:
+	if time_alive >= 300.0:
+		var unlocked := SaveData.check_achievements({"time": time_alive})
+		_achievement_notifications.append_array(unlocked)
+
+
 func _on_gem_collected(value: int) -> void:
 	Sfx.play("gem")
 	xp += value
@@ -178,6 +186,12 @@ func _on_acid_shot_requested(origin: Vector2, direction: Vector2, damage: int, i
 func _on_boss_spawned(boss: Node) -> void:
 	if boss != null and boss.has_method("get"):
 		boss.damaged.connect(_on_boss_damaged.bind(boss))
+		boss.boss_defeated.connect(_on_boss_defeated)
+
+
+func _on_boss_defeated(_pos: Vector2, _xp: int) -> void:
+	var unlocked := SaveData.check_achievements({"boss": true})
+	_achievement_notifications.append_array(unlocked)
 
 
 func _on_boss_damaged(current_hp: int, max_hp: int, _kind: int, boss: Node) -> void:
@@ -229,6 +243,11 @@ func _on_player_died(_pos: Vector2, _xp: int) -> void:
 func _show_game_over() -> void:
 	SaveData.record_run(time_alive, kills, level)
 	SaveData.add_coins(_earned_coins)
+	var unlocked := SaveData.check_achievements({
+		"time": time_alive,
+		"kills": SaveData.total_kills,
+	})
+	_achievement_notifications.append_array(unlocked)
 	hud.show_game_over(score, kills, time_alive, SaveData.best_kills)
 	get_tree().paused = true
 
