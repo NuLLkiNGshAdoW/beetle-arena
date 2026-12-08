@@ -54,7 +54,7 @@ func _draw_edge_arrow(
 	half_w: float,
 	half_h: float,
 	col: Color,
-	size: float
+	arrow_length: float
 ) -> Vector2:
 	if rel == Vector2.ZERO:
 		return center
@@ -65,9 +65,9 @@ func _draw_edge_arrow(
 	var arrow_pos := center + rel * edge_scale
 	var perp := Vector2(-dir.y, dir.x)
 
-	var tip := arrow_pos + dir * size
-	var left := arrow_pos - dir * (size * 0.6) + perp * (size * 0.55)
-	var right := arrow_pos - dir * (size * 0.6) - perp * (size * 0.55)
+	var tip := arrow_pos + dir * arrow_length
+	var left := arrow_pos - dir * (arrow_length * 0.6) + perp * (arrow_length * 0.55)
+	var right := arrow_pos - dir * (arrow_length * 0.6) - perp * (arrow_length * 0.55)
 	draw_colored_polygon(PackedVector2Array([tip, left, right]), col)
 	return arrow_pos
 

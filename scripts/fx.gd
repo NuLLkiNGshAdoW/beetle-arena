@@ -3,6 +3,7 @@ extends RefCounted
 # Все объекты добавляются в текущую сцену (мировые координаты).
 
 const SaveData = preload("res://scripts/save_data.gd")
+const GameSprites = preload("res://scripts/game_sprites.gd")
 
 static var _stop_until := 0
 
@@ -27,6 +28,7 @@ static func burst(pos: Vector2, color: Color, amount: int = 12, speed: float = 2
 			amount = mini(amount * 2, 32)
 	var p := CPUParticles2D.new()
 	p.one_shot = true
+	p.texture = GameSprites.get_sprite("fx_spark")
 	p.amount = amount
 	p.lifetime = life
 	p.explosiveness = 1.0

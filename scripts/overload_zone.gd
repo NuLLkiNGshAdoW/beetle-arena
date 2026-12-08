@@ -4,6 +4,7 @@ signal zone_charged(buff_type: String, duration: float, center_pos: Vector2)
 signal zone_expired(center_pos: Vector2)
 
 const ARENA_SCRIPT = preload("res://scripts/arena.gd")
+const GameSprites = preload("res://scripts/game_sprites.gd")
 
 var buff_type: String = "fire_boost" # "fire_boost" | "shield"
 var charge_required: float = 2.6
@@ -16,6 +17,7 @@ var _player_inside: bool = false
 var _completed: bool = false
 var _pulse: float = 0.0
 var _shape: CollisionShape2D
+var _sprite: Texture2D
 
 func _ready() -> void:
 	collision_layer = 8
@@ -28,6 +30,7 @@ func _ready() -> void:
 	circle.radius = radius
 	_shape.shape = circle
 	add_child(_shape)
+	_refresh_sprite()
 
 	body_entered.connect(_on_body_entered)
 	body_exited.connect(_on_body_exited)
@@ -46,9 +49,16 @@ func setup_random_position(player_pos: Vector2, zone_radius: float = 76.0) -> vo
 			break
 	global_position = chosen
 	buff_type = "shield" if randf() < 0.45 else "fire_boost"
+	_refresh_sprite()
 	_charge_progress = 0.0
 	_completed = false
 	queue_redraw()
+
+
+func _refresh_sprite() -> void:
+	var sprite_id := "overload_shield" if buff_type == "shield" else "overload_fire"
+	_sprite = GameSprites.get_sprite(sprite_id)
+
 
 func _process(delta: float) -> void:
 	if _completed:
@@ -95,17 +105,11 @@ func _draw() -> void:
 	if ratio > 0.0:
 		draw_arc(Vector2.ZERO, radius - 6.0, -PI * 0.5, -PI * 0.5 + TAU * ratio, 36, accent, 5.0)
 
-	var icon_color := Color(accent.r, accent.g, accent.b, 0.9)
-	if buff_type == "shield":
-		draw_arc(Vector2.ZERO, 22.0, -PI * 0.75, PI * 0.75, 24, icon_color, 4.0)
-		draw_line(Vector2(0.0, -15.0), Vector2(0.0, 15.0), icon_color, 3.0)
-	else:
-		var bolt := PackedVector2Array([
-			Vector2(-3.0, -24.0),
-			Vector2(9.0, -5.0),
-			Vector2(1.0, -5.0),
-			Vector2(6.0, 22.0),
-			Vector2(-10.0, 2.0),
-			Vector2(-2.0, 2.0),
-		])
-		draw_colored_polygon(bolt, icon_color)
+	if _sprite != null:
+		var icon_size := Vector2(48.0, 54.0)
+		draw_texture_rect(
+			_sprite,
+			Rect2(-icon_size * 0.5, icon_size),
+			false,
+			Color(1.0, 1.0, 1.0, 0.95)
+		)

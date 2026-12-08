@@ -30,6 +30,8 @@ enum TelegraphState {
 const ARENA_SCRIPT = preload("res://scripts/arena.gd")
 const SaveData = preload("res://scripts/save_data.gd")
 const Balance = preload("res://scripts/balance.gd")
+const GameSprites = preload("res://scripts/game_sprites.gd")
+const POISON_TICK_INTERVAL := 0.8
 
 var kind: int = Kind.NORMAL
 var max_hp: int = 30
@@ -47,6 +49,9 @@ var _attack_timer: float = 0.0
 var _is_dead: bool = false
 var _hit_flash: float = 0.0
 var _shape: CollisionShape2D
+var _sprite: Texture2D
+var _poison_sprite: Texture2D
+var _slow_sprite: Texture2D
 
 var _telegraph_state: int = TelegraphState.NONE
 var _telegraph_timer: float = 0.0
@@ -54,6 +59,15 @@ var _telegraph_duration: float = 0.45
 var _telegraph_dir: Vector2 = Vector2.DOWN
 var _dash_timer: float = 0.0
 var _dash_velocity: Vector2 = Vector2.ZERO
+var _stun_timer: float = 0.0
+var _knockback_velocity: Vector2 = Vector2.ZERO
+var _poison_duration := 0.0
+var _poison_tick_timer := 0.0
+var _poison_damage := 0
+var _slow_duration := 0.0
+var _slow_multiplier := 1.0
+var _animation_time := 0.0
+var _animation_phase := 0.0
 var _boss_pattern_index: int = 0
 var boss_role: int = BossRole.RUSHER
 var boss_phase: int = 1
@@ -62,6 +76,9 @@ func _ready() -> void:
 	add_to_group("enemies")
 	collision_layer = 2
 	collision_mask = 1 | 2 | 4
+	_poison_sprite = GameSprites.get_sprite("status_poison")
+	_slow_sprite = GameSprites.get_sprite("status_slow")
+	_animation_phase = fposmod(float(get_instance_id()) * 0.618, TAU)
 
 	_shape = CollisionShape2D.new()
 	var circle := CircleShape2D.new()
@@ -161,20 +178,93 @@ func apply_kind_preset(enemy_kind: int, elapsed_seconds: float = 0.0) -> void:
 	_attack_timer = randf_range(0.5, attack_cooldown)
 	if _shape != null and _shape.shape is CircleShape2D:
 		(_shape.shape as CircleShape2D).radius = radius
+	_sprite = GameSprites.get_sprite(_sprite_id_for_kind())
 	queue_redraw()
+
+
+func _sprite_id_for_kind() -> String:
+	match kind:
+		Kind.FAST:
+			return "enemy_fast"
+		Kind.TANK:
+			return "enemy_tank"
+		Kind.SHOOTER:
+			return "enemy_shooter"
+		Kind.ARMORED:
+			return "enemy_armored"
+		Kind.BOSS:
+			match boss_role:
+				BossRole.RUSHER:
+					return "boss_rusher"
+				BossRole.SPITTER:
+					return "boss_spitter"
+				BossRole.HUNTER:
+					return "boss_hunter"
+				BossRole.GUARDIAN:
+					return "boss_guardian"
+			return "enemy_boss"
+	return "enemy_normal"
+
 
 func is_dead() -> bool:
 	return _is_dead
 
+
+func get_boss_sprite() -> Texture2D:
+	if kind != Kind.BOSS:
+		return null
+	return _sprite
+
+
 func set_target(new_target: Node2D) -> void:
 	target = new_target
+
+
+func get_boss_role_key() -> String:
+	if kind != Kind.BOSS:
+		return ""
+	match boss_role:
+		BossRole.RUSHER:
+			return "boss_rusher"
+		BossRole.SPITTER:
+			return "boss_spitter"
+		BossRole.HUNTER:
+			return "boss_hunter"
+		BossRole.GUARDIAN:
+			return "boss_guardian"
+	return "boss"
+
 
 func _physics_process(delta: float) -> void:
 	if _is_dead:
 		return
+	_animation_time += delta
+
+	if _slow_duration > 0.0:
+		_slow_duration = maxf(0.0, _slow_duration - delta)
+		if _slow_duration <= 0.0:
+			_slow_multiplier = 1.0
+
+	if _poison_duration > 0.0:
+		_poison_duration = maxf(0.0, _poison_duration - delta)
+		_poison_tick_timer -= delta
+		if _poison_duration > 0.0 and _poison_tick_timer <= 0.0:
+			_poison_tick_timer = POISON_TICK_INTERVAL
+			take_damage(_poison_damage)
+			if _is_dead:
+				return
 
 	if _hit_flash > 0.0:
 		_hit_flash = maxf(0.0, _hit_flash - delta * 6.0)
+
+	if _stun_timer > 0.0:
+		_stun_timer = maxf(0.0, _stun_timer - delta)
+		velocity = _knockback_velocity
+		_knockback_velocity = _knockback_velocity.move_toward(Vector2.ZERO, 1500.0 * delta)
+		move_and_slide()
+		_clamp_to_arena()
+		queue_redraw()
+		return
 
 	if _dash_timer > 0.0:
 		_dash_timer -= delta
@@ -243,7 +333,7 @@ func _physics_process(delta: float) -> void:
 		if dist > 0.001:
 			rotation = dir.angle() + PI * 0.5
 
-	velocity = desired_vel
+	velocity = desired_vel * _slow_multiplier
 	move_and_slide()
 	_clamp_to_arena()
 	queue_redraw()
@@ -305,10 +395,59 @@ func take_damage(raw_damage: int) -> void:
 
 	if hp <= 0:
 		_is_dead = true
+		set_physics_process(false)
+		collision_layer = 0
+		collision_mask = 0
+		remove_from_group("enemies")
+		remove_from_group("bosses")
+		if _shape != null:
+			_shape.set_deferred("disabled", true)
 		if kind == Kind.BOSS:
 			boss_defeated.emit(global_position, xp_value)
 		died.emit(global_position, xp_value)
-		queue_free()
+		var death_tween := create_tween()
+		death_tween.set_parallel(true)
+		death_tween.tween_property(self, "scale", Vector2(0.0, 0.0), 0.2).set_trans(
+			Tween.TRANS_QUAD
+		).set_ease(Tween.EASE_IN)
+		death_tween.tween_property(self, "modulate:a", 0.0, 0.2)
+		death_tween.chain().tween_callback(queue_free)
+
+
+func apply_poison(damage_per_tick: int, duration: float) -> void:
+	if _is_dead or damage_per_tick <= 0 or duration <= 0.0:
+		return
+	if _poison_duration <= 0.0:
+		_poison_tick_timer = POISON_TICK_INTERVAL
+	_poison_damage = maxi(_poison_damage, damage_per_tick)
+	_poison_duration = maxf(_poison_duration, duration)
+	queue_redraw()
+
+
+func apply_slow(speed_multiplier: float, duration: float) -> void:
+	if _is_dead or duration <= 0.0:
+		return
+	_slow_multiplier = minf(_slow_multiplier, clampf(speed_multiplier, 0.2, 1.0))
+	_slow_duration = maxf(_slow_duration, duration)
+	queue_redraw()
+
+
+func apply_knockback(source_position: Vector2, strength: float, stun_duration: float) -> void:
+	if _is_dead:
+		return
+	var direction := global_position - source_position
+	if direction.length_squared() < 0.001:
+		direction = Vector2.UP
+	if kind == Kind.BOSS:
+		strength *= 0.25
+		stun_duration *= 0.35
+	_dash_timer = 0.0
+	_dash_velocity = Vector2.ZERO
+	_telegraph_state = TelegraphState.NONE
+	_telegraph_timer = 0.0
+	_attack_timer = maxf(_attack_timer, stun_duration)
+	_stun_timer = maxf(_stun_timer, stun_duration)
+	_knockback_velocity = direction.normalized() * strength
 
 func can_attack() -> bool:
 	return not _is_dead and _attack_timer <= 0.0 and _telegraph_state == TelegraphState.NONE
@@ -333,76 +472,56 @@ func _draw() -> void:
 			draw_line(Vector2.ZERO, local_dir * dash_len, dash_col, radius * 1.35)
 			draw_arc(Vector2.ZERO, radius + 8.0 + progress * 8.0, 0.0, TAU, 24, Color(1.0, 0.45, 0.25, 0.8), 2.5)
 
-	var body_color := Color(0.72, 0.24, 0.22, 1.0)
-	var shell_accent := Color(0.95, 0.45, 0.35, 1.0)
-
-	match kind:
-		Kind.FAST:
-			body_color = Color(0.88, 0.65, 0.14, 1.0)
-			shell_accent = Color(1.0, 0.88, 0.35, 1.0)
-		Kind.TANK:
-			body_color = Color(0.38, 0.22, 0.52, 1.0)
-			shell_accent = Color(0.68, 0.45, 0.92, 1.0)
-		Kind.SHOOTER:
-			body_color = Color(0.20, 0.66, 0.36, 1.0)
-			shell_accent = Color(0.45, 0.95, 0.58, 1.0)
-		Kind.ARMORED:
-			body_color = Color(0.28, 0.36, 0.46, 1.0)
-			shell_accent = Color(0.74, 0.84, 0.96, 1.0)
-		Kind.BOSS:
-			body_color = Color(0.55, 0.12, 0.28, 1.0)
-			shell_accent = Color(1.0, 0.78, 0.24, 1.0)
-
-	if _hit_flash > 0.0:
-		body_color = body_color.lerp(Color.WHITE, _hit_flash * 0.75)
-
-	var dark_color := body_color.darkened(0.42)
-
-	# Legs and antennae keep every enemy recognizable as a beetle.
-	for side in [-1.0, 1.0]:
-		for i in 3:
-			var leg_x := radius * (0.48 - 0.42 * i)
-			draw_line(
-				Vector2(leg_x, side * radius * 0.48),
-				Vector2(leg_x - radius * 0.38, side * radius * (0.92 + i * 0.06)),
-				dark_color,
-				3.0 if kind != Kind.BOSS else 5.0
-			)
-		draw_line(
-			Vector2(radius * 0.55, side * radius * 0.42),
-			Vector2(radius * 1.05, side * radius * 0.82),
-			dark_color,
-			2.5
+	if _sprite != null:
+		var movement_ratio := clampf(velocity.length() / maxf(move_speed, 1.0), 0.0, 1.0)
+		var step := sin(_animation_time * 12.0 + _animation_phase) * movement_ratio
+		var sprite_scale := (
+			1.0
+			+ sin(_animation_time * 2.2 + _animation_phase) * 0.018
+			+ step * 0.03
 		)
-
-	var body_points := PackedVector2Array()
-	for i in 24:
-		var angle := TAU * i / 24.0
-		var body_width := radius * (1.18 if kind == Kind.BOSS else 1.08)
-		var body_height := radius * (0.92 if kind == Kind.BOSS else 0.82)
-		body_points.append(Vector2(cos(angle) * body_width, sin(angle) * body_height))
-	draw_colored_polygon(body_points, body_color)
-	draw_arc(Vector2.ZERO, radius, 0.0, TAU, 28, shell_accent, 3.5 if kind == Kind.BOSS else 2.5)
-	draw_line(Vector2(-radius * 0.88, 0.0), Vector2(radius * 0.42, 0.0), dark_color, 2.5)
-
-	# Head and two visible eyes.
-	var head_pos := Vector2(radius * 0.92, 0.0)
-	draw_circle(head_pos, radius * (0.52 if kind != Kind.BOSS else 0.58), dark_color)
-	draw_circle(head_pos + Vector2(radius * 0.12, -radius * 0.25), radius * 0.13, Color.WHITE)
-	draw_circle(head_pos + Vector2(radius * 0.12, radius * 0.25), radius * 0.13, Color.WHITE)
-
-	if kind == Kind.ARMORED:
-		draw_arc(Vector2.ZERO, radius * 0.68, -PI * 0.8, PI * 0.8, 16, Color(0.92, 0.96, 1.0, 0.9), 2.0)
-	elif kind == Kind.BOSS:
-		draw_arc(Vector2.ZERO, radius * 0.74, 0.0, TAU, 24, Color(1.0, 0.42, 0.32, 0.85), 2.5)
-		draw_line(Vector2(-14.0, -radius * 0.75), Vector2(-22.0, -radius - 14.0), shell_accent, 4.0)
-		draw_line(Vector2(14.0, -radius * 0.75), Vector2(22.0, -radius - 14.0), shell_accent, 4.0)
+		var sprite_size := Vector2(radius * 3.0, radius * 2.55) * sprite_scale
+		var sprite_offset := Vector2(0.0, step * radius * 0.08)
+		var flash_color := Color.WHITE.lerp(Color(1.0, 0.68, 0.68), _hit_flash * 0.75)
+		draw_texture_rect(
+			_sprite,
+			Rect2(
+				Vector2(-sprite_size.x * 0.5, -sprite_size.y * 0.5) + sprite_offset,
+				sprite_size
+			),
+			false,
+			flash_color
+		)
 
 	if max_hp > 0 and hp < max_hp:
 		var bar_w := radius * 2.0
 		var bar_h := 6.0 if kind == Kind.BOSS else 4.0
-		var bar_pos := Vector2(-bar_w * 0.5, -radius - 12.0)
+		var sprite_height := radius * 2.55
+		var bar_pos := Vector2(-bar_w * 0.5, -sprite_height * 0.5 - 8.0)
 		var ratio := clampf(float(hp) / float(max_hp), 0.0, 1.0)
 		draw_rect(Rect2(bar_pos, Vector2(bar_w, bar_h)), Color(0.1, 0.1, 0.12, 0.85))
 		var fill_col := Color(1.0, 0.75, 0.15, 1.0) if kind == Kind.BOSS else Color(0.95, 0.25, 0.25, 1.0)
 		draw_rect(Rect2(bar_pos, Vector2(bar_w * ratio, bar_h)), fill_col)
+	if _poison_duration > 0.0:
+		draw_arc(Vector2.ZERO, radius + 5.0, 0.0, TAU, 28, Color(0.52, 1.0, 0.28, 0.9), 3.0)
+		if _poison_sprite != null:
+			_draw_status_icon(
+				_poison_sprite,
+				Vector2(-radius * 1.1, radius * 0.8),
+				Color(0.42, 0.95, 0.32, 0.95)
+			)
+	if _slow_duration > 0.0:
+		draw_arc(Vector2.ZERO, radius + 9.0, -PI * 0.75, PI * 0.75, 24, Color(0.38, 0.82, 1.0, 0.85), 2.5)
+		if _slow_sprite != null:
+			_draw_status_icon(
+				_slow_sprite,
+				Vector2(radius * 0.65, radius * 1.1),
+				Color(0.55, 0.9, 1.0, 0.95)
+			)
+
+
+func _draw_status_icon(sprite: Texture2D, center: Vector2, tint: Color) -> void:
+	var icon_size := clampf(radius * 0.75, 18.0, 30.0)
+	draw_circle(center, icon_size * 0.58, Color(0.035, 0.07, 0.09, 0.88))
+	var rect := Rect2(center - Vector2.ONE * icon_size * 0.5, Vector2.ONE * icon_size)
+	draw_texture_rect(sprite, rect, false, tint)

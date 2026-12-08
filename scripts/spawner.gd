@@ -20,6 +20,8 @@ const Balance = preload("res://scripts/balance.gd")
 
 var elapsed: float = 0.0
 var is_running: bool = true
+var enemy_speed_scale: float = 1.0
+var spawn_interval_scale: float = 1.0
 
 var _enemies_root: Node2D = null
 var _target: Node2D = null
@@ -41,7 +43,7 @@ func setup(enemies_container: Node2D, player_target: Node2D) -> void:
 			max_active_enemies = 48
 	elapsed = 0.0
 	_spawn_timer = 0.6
-	_hazard_timer = 16.0
+	_hazard_timer = minf(16.0, hazard_interval_seconds * 0.6)
 	_swarm_timer = 45.0
 	_next_boss_minute = boss_interval_minutes
 	is_running = true
@@ -79,6 +81,7 @@ func _process(delta: float) -> void:
 	if _spawn_timer <= 0.0:
 		var current_interval := Balance.get_spawn_interval(minutes)
 		current_interval *= float(SaveData.get_difficulty_multipliers()["spawn"])
+		current_interval *= spawn_interval_scale
 		_spawn_timer = current_interval
 
 		var active_count := get_tree().get_nodes_in_group("enemies").size()
@@ -91,7 +94,11 @@ func _process(delta: float) -> void:
 
 func _spawn_swarm_burst(minutes: float) -> void:
 	var count := mini(7, 4 + int(floor((minutes - 2.5) * 1.5)))
-	for _i in range(count):
+	spawn_swarm_event(count)
+
+
+func spawn_swarm_event(count: int = 5) -> void:
+	for _i in range(maxi(0, count)):
 		if get_tree().get_nodes_in_group("enemies").size() >= max_active_enemies:
 			break
 		var fast_enemy := _create_enemy_instance(ENEMY_SCRIPT.Kind.FAST)
@@ -115,6 +122,7 @@ func _create_enemy_instance(enemy_kind: int) -> Node:
 	enemy.global_position = _pick_spawn_position()
 	_enemies_root.add_child(enemy)
 	enemy.apply_kind_preset(enemy_kind, elapsed)
+	enemy.move_speed *= enemy_speed_scale
 	if _target != null and is_instance_valid(_target):
 		enemy.set_target(_target)
 	enemy.died.connect(_on_enemy_died)

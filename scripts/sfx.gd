@@ -7,11 +7,20 @@ const SaveData = preload("res://scripts/save_data.gd")
 
 const RATE := 22050
 const POOL_SIZE := 10
+const BOSS_DEATH_SOUND_PATHS: Array[String] = [
+	"res://assets/audio/insect/insect0.ogg",
+	"res://assets/audio/insect/insect1.ogg",
+	"res://assets/audio/insect/insect2.ogg",
+	"res://assets/audio/insect/insect3.ogg",
+	"res://assets/audio/insect/insect4.ogg",
+	"res://assets/audio/insect/insect5.ogg",
+]
 # Минимальный интервал между одинаковыми звуками (мс), чтобы не было каши
 const COOLDOWNS := {"shoot": 60, "hit": 45, "kill": 50, "gem": 40, "spit": 80}
 
 static var instance = null
 static var _streams := {}
+static var _boss_death_streams: Array[AudioStreamOggVorbis] = []
 
 var _players: Array[AudioStreamPlayer] = []
 var _next := 0
@@ -52,7 +61,12 @@ func _play(sound: String) -> void:
 	_last[sound] = now
 	var p := _players[_next]
 	_next = (_next + 1) % _players.size()
-	p.stream = _streams[sound]
+	p.stream = (
+		_boss_death_streams.pick_random()
+		if sound == "boss_death" and not _boss_death_streams.is_empty()
+		else _streams[sound]
+	)
+	p.volume_db = -9.0 if sound == "boss_death" else -5.0
 	p.pitch_scale = 1.0 if sound == "levelup" else randf_range(0.92, 1.08)
 	p.play()
 
@@ -72,6 +86,14 @@ static func _build_streams() -> void:
 	up.append_array(_synth(784.0, 784.0, 0.09, 0.22, 1, 0.0))
 	up.append_array(_synth(1046.0, 1046.0, 0.2, 0.22, 1, 0.0))
 	_streams["levelup"] = _to_stream(up)
+	_streams["boss_death"] = _streams["levelup"]
+
+	for path in BOSS_DEATH_SOUND_PATHS:
+		var stream := AudioStreamOggVorbis.load_from_file(path)
+		if stream == null:
+			push_error("Could not load insect sound: %s" % path)
+			continue
+		_boss_death_streams.append(stream)
 
 
 # wave: 0 = синус, 1 = квадрат, 2 = пила; noise 0..1 подмешивает шум

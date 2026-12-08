@@ -2,6 +2,7 @@ extends Node2D
 
 signal collected(value: int)
 
+const GameSprites = preload("res://scripts/game_sprites.gd")
 const COLLECT_RADIUS := 26.0
 
 var value := 1
@@ -10,10 +11,17 @@ var player  # узел игрока (нужен его magnet_radius)
 var _t := 0.0
 var _magnet := false
 var _speed := 0.0
+var _sprite: Texture2D
+
+
+func magnetize() -> void:
+	_magnet = true
 
 
 func _ready() -> void:
 	_t = randf() * TAU
+	var sprite_id := "xp_large" if value >= 5 else ("xp_medium" if value > 1 else "xp_small")
+	_sprite = GameSprites.get_sprite(sprite_id)
 
 
 func _process(delta: float) -> void:
@@ -39,14 +47,23 @@ func _process(delta: float) -> void:
 
 func _draw() -> void:
 	var r := 9.0
-	var col := Color("3de0ff")
 	if value >= 5:
-		r = 15.0
-		col = Color("ffd23d")
+		r = 19.0
 	elif value > 1:
-		r = 12.0
-		col = Color("c77dff")
-	var pts := PackedVector2Array([
-		Vector2(0, -r), Vector2(r * 0.7, 0), Vector2(0, r), Vector2(-r * 0.7, 0)])
-	draw_colored_polygon(pts, col)
-	draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[3], pts[0]]), Color.WHITE, 1.5)
+		r = 14.0
+	if _sprite != null:
+		draw_texture_rect(
+			_sprite,
+			Rect2(Vector2(-r, -r), Vector2.ONE * r * 2.0),
+			false
+		)
+	else:
+		var points := PackedVector2Array([
+			Vector2(0, -r), Vector2(r * 0.7, 0), Vector2(0, r), Vector2(-r * 0.7, 0)
+		])
+		draw_colored_polygon(points, Color("3de0ff"))
+		draw_polyline(
+			PackedVector2Array([points[0], points[1], points[2], points[3], points[0]]),
+			Color.WHITE,
+			1.5
+		)

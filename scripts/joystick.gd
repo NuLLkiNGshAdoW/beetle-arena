@@ -27,7 +27,8 @@ func _notification(what: int) -> void:
 
 func _update_base_position() -> void:
 	var view := get_viewport_rect().size
-	_base_pos = Vector2(150.0, maxf(view.y - 200.0, 320.0))
+	var margin := maxf(outer_radius + 34.0, 112.0)
+	_base_pos = Vector2(maxf(margin, view.x * 0.22), maxf(margin, view.y - margin))
 
 func get_direction() -> Vector2:
 	return _direction
@@ -50,6 +51,8 @@ func _input(event: InputEvent) -> void:
 		var touch := event as InputEventScreenTouch
 		if touch.pressed and _touch_index == -1:
 			if _is_point_blocked_by_hud(touch.position):
+				return
+			if not dynamic_mode and touch.position.distance_to(_base_pos) > outer_radius * 1.8:
 				return
 			_touch_index = touch.index
 			_active = true
@@ -93,6 +96,18 @@ func _update_stick(touch_pos: Vector2) -> void:
 func _draw() -> void:
 	if not _active:
 		return
-	draw_circle(_base_pos, outer_radius, Color(1.0, 1.0, 1.0, 0.10))
-	draw_arc(_base_pos, outer_radius, 0.0, TAU, 32, Color(0.55, 0.9, 1.0, 0.35), 2.5)
-	draw_circle(_base_pos + _knob_offset, inner_radius, Color(0.65, 0.95, 1.0, 0.45))
+	draw_circle(_base_pos, outer_radius, Color(0.035, 0.075, 0.13, 0.42))
+	draw_circle(_base_pos, outer_radius - 5.0, Color(0.12, 0.28, 0.43, 0.26))
+	draw_arc(_base_pos, outer_radius, 0.0, TAU, 40, Color(0.58, 0.86, 1.0, 0.72), 2.5)
+	draw_arc(_base_pos, outer_radius - 5.0, PI * 1.2, PI * 1.8, 24, Color(0.9, 0.97, 1.0, 0.52), 2.0)
+
+	var knob_pos := _base_pos + _knob_offset
+	var knob_alpha := 0.82
+	draw_circle(knob_pos, inner_radius, Color(0.06, 0.18, 0.31, knob_alpha))
+	draw_circle(knob_pos, inner_radius - 4.0, Color(0.26, 0.58, 0.82, knob_alpha))
+	draw_arc(knob_pos, inner_radius - 2.0, 0.0, TAU, 28, Color(0.84, 0.96, 1.0, knob_alpha), 1.8)
+	draw_circle(
+		knob_pos + Vector2(-inner_radius * 0.28, -inner_radius * 0.34),
+		inner_radius * 0.24,
+		Color(1.0, 1.0, 1.0, 0.48)
+	)

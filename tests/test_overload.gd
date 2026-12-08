@@ -2,6 +2,9 @@ extends SceneTree
 
 const MainScene = preload("res://main.tscn")
 const Arena = preload("res://scripts/arena.gd")
+const TestResult = preload("res://tests/test_result.gd")
+const SaveData = preload("res://scripts/save_data.gd")
+const Localization = preload("res://scripts/localization.gd")
 
 var _failures: Array[String] = []
 
@@ -18,8 +21,12 @@ func _check(condition: bool, message: String) -> void:
 
 
 func _run() -> void:
+	SaveData.ensure()
+	SaveData.games = 1
+	SaveData.sound_on = false
 	var main = MainScene.instantiate()
 	root.add_child(main)
+	current_scene = main
 	await process_frame
 	await process_frame
 
@@ -70,13 +77,28 @@ func _run() -> void:
 	await process_frame
 	_check(boss != null and is_instance_valid(boss), "boss not spawned")
 	_check(main.hud._boss_panel.visible, "boss bar hidden on spawn")
+	if boss != null and is_instance_valid(boss):
+		var boss_title := Localization.text("boss_guardian", SaveData.language)
+		_check(boss.get_boss_role_key() == "boss_guardian", "boss role was not assigned")
+		_check(main.hud._boss_name_label.text == boss_title, "boss role was not shown in the HUD")
+		_check(
+			main.hud._boss_icon.visible and main.hud._boss_icon.texture == boss.get_boss_sprite(),
+			"boss role portrait was not shown in the HUD"
+		)
+		boss.boss_phase = 2
+		main._on_boss_damaged(boss.hp, boss.max_hp, 0, boss)
+		_check(
+			main.hud._boss_name_label.text.contains(Localization.text("boss_phase", SaveData.language) % 2),
+			"boss phase was not shown in the HUD"
+		)
 
-	main.queue_free()
+	for pooled_bullet in main._bullet_pool:
+		if is_instance_valid(pooled_bullet):
+			pooled_bullet.free()
+	main._bullet_pool.clear()
+	current_scene = null
+	main.free()
 	await process_frame
 	await process_frame
 
-	if _failures.is_empty():
-		print("ALL_OVERLOAD_TESTS_OK")
-	else:
-		print("OVERLOAD_TESTS_FAILED count=", _failures.size())
-	quit()
+	TestResult.finish(self, _failures, "ALL_OVERLOAD_TESTS_OK", "OVERLOAD_TESTS_FAILED")

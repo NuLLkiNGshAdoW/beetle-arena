@@ -4,6 +4,7 @@ signal hit_player(damage: int, hit_pos: Vector2)
 signal expired(proj_node: Node)
 
 const ARENA_SCRIPT = preload("res://scripts/arena.gd")
+const GameSprites = preload("res://scripts/game_sprites.gd")
 
 var velocity: Vector2 = Vector2.ZERO
 var speed: float = 340.0
@@ -14,8 +15,10 @@ var is_boss_acid: bool = false
 
 var _pulse: float = 0.0
 var _shape: CollisionShape2D
+var _sprite: Texture2D
 
 func _ready() -> void:
+	_refresh_sprite()
 	collision_layer = 4
 	collision_mask = 1
 	monitoring = true
@@ -45,12 +48,19 @@ func configure(
 	damage = maxi(1, proj_damage)
 	is_boss_acid = boss_variant
 	radius = 12.0 if is_boss_acid else 9.0
+	_refresh_sprite()
 
 	if _shape != null and _shape.shape is CircleShape2D:
 		(_shape.shape as CircleShape2D).radius = radius
 
 	rotation = velocity.angle() + PI * 0.5
 	queue_redraw()
+
+
+func _refresh_sprite() -> void:
+	var sprite_id := "boss_projectile" if is_boss_acid else "acid_projectile"
+	_sprite = GameSprites.get_sprite(sprite_id)
+
 
 func _process(delta: float) -> void:
 	lifetime -= delta
@@ -87,9 +97,16 @@ func _on_body_entered(body: Node) -> void:
 
 func _draw() -> void:
 	var pulse_scale := 1.0 + sin(_pulse) * 0.12
-	var glow_color := Color(0.75, 0.2, 0.95, 0.3) if is_boss_acid else Color(0.25, 0.95, 0.35, 0.3)
-	var core_color := Color(0.92, 0.42, 1.0, 1.0) if is_boss_acid else Color(0.42, 1.0, 0.48, 1.0)
-
-	draw_circle(Vector2.ZERO, (radius + 4.0) * pulse_scale, glow_color)
-	draw_circle(Vector2.ZERO, radius * pulse_scale, core_color)
-	draw_circle(Vector2(-radius * 0.25, -radius * 0.25), radius * 0.35, Color(1.0, 1.0, 1.0, 0.85))
+	if _sprite != null:
+		var sprite_size := radius * 3.8 * pulse_scale
+		draw_texture_rect(
+			_sprite,
+			Rect2(Vector2(-sprite_size * 0.5, -sprite_size * 0.5), Vector2.ONE * sprite_size),
+			false
+		)
+	else:
+		var glow_color := Color(0.75, 0.2, 0.95, 0.3) if is_boss_acid else Color(0.25, 0.95, 0.35, 0.3)
+		var core_color := Color(0.92, 0.42, 1.0, 1.0) if is_boss_acid else Color(0.42, 1.0, 0.48, 1.0)
+		draw_circle(Vector2.ZERO, (radius + 4.0) * pulse_scale, glow_color)
+		draw_circle(Vector2.ZERO, radius * pulse_scale, core_color)
+		draw_circle(Vector2(-radius * 0.25, -radius * 0.25), radius * 0.35, Color(1.0, 1.0, 1.0, 0.85))

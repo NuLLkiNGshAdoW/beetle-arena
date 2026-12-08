@@ -1,0 +1,13 @@
+Nasty Bug
+Artist: Warspawn
+Source: https://opengameart.org/content/nasty-bug
+Asset file: sprites/nasty_bug_original.svg
+License: CC0 1.0 (Public Domain)
+License details: https://creativecommons.org/publicdomain/zero/1.0/
+
+Insect Sounds
+Artist: fvcalderan
+Source: https://opengameart.org/content/insect-sounds
+Asset files: audio/insect/insect0.ogg through insect5.ogg
+License: CC0 1.0 (Public Domain)
+License details: https://creativecommons.org/publicdomain/zero/1.0/

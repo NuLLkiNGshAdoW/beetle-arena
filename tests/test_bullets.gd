@@ -1,6 +1,8 @@
 extends SceneTree
 
 const MainScene = preload("res://main.tscn")
+const TestResult = preload("res://tests/test_result.gd")
+const SaveData = preload("res://scripts/save_data.gd")
 
 var _failures: Array[String] = []
 
@@ -17,6 +19,8 @@ func _check(condition: bool, message: String) -> void:
 
 
 func _run() -> void:
+	SaveData.ensure()
+	SaveData.games = 1
 	var main = MainScene.instantiate()
 	root.add_child(main)
 	await process_frame
@@ -65,8 +69,12 @@ func _run() -> void:
 	await process_frame
 	_check(main._bullet_pool.size() == pool_before, "spent bullet emitted expired again")
 
-	if _failures.is_empty():
-		print("ALL_BULLET_TESTS_OK")
-	else:
-		print("BULLET_TESTS_FAILED count=", _failures.size())
-	quit()
+	for pooled_bullet in main._bullet_pool:
+		if is_instance_valid(pooled_bullet):
+			pooled_bullet.free()
+	main._bullet_pool.clear()
+	main.queue_free()
+	await process_frame
+	await process_frame
+
+	TestResult.finish(self, _failures, "ALL_BULLET_TESTS_OK", "BULLET_TESTS_FAILED")

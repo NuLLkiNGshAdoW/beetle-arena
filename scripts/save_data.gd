@@ -18,6 +18,8 @@ static var quality := "medium"
 static var language := "ru"
 static var active_slot := 1
 static var selected_class := "scout"
+static var selected_arena := "moss_garden"
+static var unlocked_classes: Array[String] = ["scout"]
 static var coins := 0
 static var upgrade_levels := {
 	"max_hp": 0,
@@ -36,11 +38,46 @@ static var achievements := {
 static var challenge_date := 0
 static var challenge_progress := 0
 static var challenge_completed := false
+static var expedition_stage := 0
+static var expedition_progress := 0
+static var expedition_completed := false
+static var arena_records: Dictionary = {}
+static var build_blueprints: Array = [[], [], []]
+static var selected_build_slot := 0
+static var use_build_blueprint := false
 
 const CLASS_IDS := ["scout", "rhino", "gunner"]
+const ARENA_IDS := ["moss_garden", "crystal_caves", "magma_forge", "frozen_lab", "hive_ruins"]
+const BUILD_UPGRADE_IDS := [
+	"fire_rate", "move_speed", "bullet_damage", "heal", "multishot", "pierce",
+	"magnet", "ricochet", "shield", "regen", "orbitals", "crit_chance",
+	"chain_lightning", "toxic_spores", "explosive_rounds", "battle_drone",
+	"frost_rounds", "vampiric_rounds", "executioner", "shockwave", "reinforced_shell",
+	"homing_rounds", "quantum_crystals", "thorns", "second_wind",
+	"synergy_storm_volley", "synergy_heavy_lance", "synergy_vital_aegis",
+	"synergy_star_crit", "synergy_harvest", "synergy_deadeye",
+]
+const MAX_BUILD_BLUEPRINT_SIZE := 24
+const BUILD_BLUEPRINT_SLOTS := 3
+const CLASS_UNLOCK_COSTS := {
+	"gunner": 250,
+	"rhino": 400,
+}
+const DAILY_CHALLENGES: Array[Dictionary] = [
+	{"type": "kill", "target": 30, "reward": 75},
+	{"type": "survive", "target": 120, "reward": 80},
+	{"type": "coins", "target": 60, "reward": 90},
+	{"type": "boss", "target": 1, "reward": 120},
+]
+const EXPEDITION_STAGES: Array[Dictionary] = [
+	{"type": "kill", "target": 25, "reward": 40},
+	{"type": "coins", "target": 200, "reward": 60},
+	{"type": "boss", "target": 1, "reward": 100},
+]
 const SAVE_THROTTLE_MS := 1500
 static var _dirty := false
 static var _last_save_ms := 0
+static var _challenge_time_accum := 0.0
 
 const ACHIEVEMENT_REWARD := {
 	"survive_5m": 100,
@@ -81,6 +118,8 @@ static func reset_runtime_values() -> void:
 	games = 0
 	total_kills = 0
 	selected_class = "scout"
+	unlocked_classes.clear()
+	unlocked_classes.append("scout")
 	coins = 0
 	coins_earned = 0
 	for id in upgrade_levels.keys():
@@ -90,6 +129,20 @@ static func reset_runtime_values() -> void:
 	challenge_date = 0
 	challenge_progress = 0
 	challenge_completed = false
+	expedition_stage = 0
+	expedition_progress = 0
+	expedition_completed = false
+	arena_records = _default_arena_records()
+	build_blueprints = [[], [], []]
+	selected_build_slot = 0
+	use_build_blueprint = false
+
+
+static func _default_arena_records() -> Dictionary:
+	var records: Dictionary = {}
+	for arena_id in ARENA_IDS:
+		records[arena_id] = {"time": 0.0, "kills": 0, "score": 0}
+	return records
 
 
 static func load_slot(slot: int) -> void:
@@ -178,6 +231,11 @@ static func _apply_settings(cfg: ConfigFile) -> void:
 	language = str(cfg.get_value("settings", "language", "ru"))
 	if language not in ["ru", "en"]:
 		language = "ru"
+	selected_arena = _normalize_arena(str(cfg.get_value("settings", "arena", "moss_garden")))
+
+
+static func _normalize_arena(arena_id: String) -> String:
+	return arena_id if arena_id in ARENA_IDS else "moss_garden"
 
 
 static func _is_valid_save(cfg: ConfigFile) -> bool:
@@ -191,6 +249,7 @@ static func _apply_progress(cfg: ConfigFile) -> void:
 	best_score = maxi(0, int(cfg.get_value("records", "best_score", 0)))
 	games = int(cfg.get_value("records", "games", 0))
 	total_kills = int(cfg.get_value("records", "total_kills", 0))
+	_load_unlocked_classes(cfg)
 	selected_class = _normalize_class(str(cfg.get_value("meta", "class", "scout")))
 	coins = maxi(0, int(cfg.get_value("meta", "coins", 0)))
 	coins_earned = maxi(0, int(cfg.get_value("meta", "coins_earned", 0)))
@@ -205,6 +264,51 @@ static func _apply_progress(cfg: ConfigFile) -> void:
 	challenge_date = int(cfg.get_value("challenge", "date", 0))
 	challenge_progress = maxi(0, int(cfg.get_value("challenge", "progress", 0)))
 	challenge_completed = bool(cfg.get_value("challenge", "completed", false))
+	expedition_stage = clampi(
+		int(cfg.get_value("expedition", "stage", 0)),
+		0,
+		EXPEDITION_STAGES.size()
+	)
+	expedition_progress = maxi(0, int(cfg.get_value("expedition", "progress", 0)))
+	expedition_completed = bool(
+		cfg.get_value("expedition", "completed", expedition_stage >= EXPEDITION_STAGES.size())
+	)
+	if expedition_stage >= EXPEDITION_STAGES.size():
+		expedition_completed = true
+		expedition_progress = 0
+	build_blueprints = [[], [], []]
+	var saved_builds = cfg.get_value("meta", "build_blueprints", [])
+	if saved_builds is Array:
+		for i in mini(saved_builds.size(), BUILD_BLUEPRINT_SLOTS):
+			var saved_ids = saved_builds[i]
+			if saved_ids is Array:
+				build_blueprints[i] = _normalize_build_ids(saved_ids)
+	selected_build_slot = clampi(
+		int(cfg.get_value("meta", "selected_build_slot", 0)),
+		0,
+		BUILD_BLUEPRINT_SLOTS - 1
+	)
+	if _all_build_blueprints_empty():
+		var legacy_build = cfg.get_value("meta", "build_blueprint", [])
+		if legacy_build is Array:
+			build_blueprints[0] = _normalize_build_ids(legacy_build)
+			selected_build_slot = 0
+	use_build_blueprint = (
+		not get_selected_build_blueprint().is_empty()
+		and bool(cfg.get_value("meta", "use_build_blueprint", false))
+	)
+	arena_records = _default_arena_records()
+	var saved_arena_records = cfg.get_value("records", "arena_records", {})
+	if saved_arena_records is Dictionary:
+		for arena_id in ARENA_IDS:
+			var saved_record = saved_arena_records.get(arena_id, {})
+			if not saved_record is Dictionary:
+				continue
+			arena_records[arena_id] = {
+				"time": maxf(0.0, float(saved_record.get("time", 0.0))),
+				"kills": maxi(0, int(saved_record.get("kills", 0))),
+				"score": maxi(0, int(saved_record.get("score", 0))),
+			}
 
 
 static func save(make_backup: bool = true) -> void:
@@ -227,14 +331,22 @@ static func _write_progress(cfg: ConfigFile) -> void:
 	cfg.set_value("records", "best_score", best_score)
 	cfg.set_value("records", "games", games)
 	cfg.set_value("records", "total_kills", total_kills)
+	cfg.set_value("records", "arena_records", arena_records)
 	cfg.set_value("meta", "coins", coins)
 	cfg.set_value("meta", "class", selected_class)
+	cfg.set_value("meta", "unlocked_classes", unlocked_classes)
 	cfg.set_value("meta", "upgrades", upgrade_levels)
 	cfg.set_value("meta", "coins_earned", coins_earned)
 	cfg.set_value("meta", "achievements", achievements)
+	cfg.set_value("meta", "build_blueprints", build_blueprints)
+	cfg.set_value("meta", "selected_build_slot", selected_build_slot)
+	cfg.set_value("meta", "use_build_blueprint", use_build_blueprint)
 	cfg.set_value("challenge", "date", challenge_date)
 	cfg.set_value("challenge", "progress", challenge_progress)
 	cfg.set_value("challenge", "completed", challenge_completed)
+	cfg.set_value("expedition", "stage", expedition_stage)
+	cfg.set_value("expedition", "progress", expedition_progress)
+	cfg.set_value("expedition", "completed", expedition_completed)
 
 
 static func _save_meta() -> void:
@@ -246,6 +358,7 @@ static func _save_meta() -> void:
 	cfg.set_value("settings", "difficulty", difficulty)
 	cfg.set_value("settings", "quality", quality)
 	cfg.set_value("settings", "language", language)
+	cfg.set_value("settings", "arena", selected_arena)
 	cfg.save(META_PATH)
 
 
@@ -311,7 +424,13 @@ static func _restore_backup(slot: int = -1) -> void:
 	_copy_file(_slot_backup_path(target), _slot_path(target))
 
 
-static func record_run(time: float, kills: int, level: int, score: int = 0) -> Dictionary:
+static func record_run(
+	time: float,
+	kills: int,
+	level: int,
+	score: int = 0,
+	arena_id: String = ""
+) -> Dictionary:
 	ensure()
 	var result := {
 		"time": time > best_time,
@@ -325,8 +444,87 @@ static func record_run(time: float, kills: int, level: int, score: int = 0) -> D
 	best_score = maxi(best_score, score)
 	games += 1
 	total_kills += kills
+	if arena_id in ARENA_IDS:
+		var arena_record: Dictionary = arena_records.get(arena_id, {})
+		arena_record["time"] = maxf(float(arena_record.get("time", 0.0)), time)
+		arena_record["kills"] = maxi(int(arena_record.get("kills", 0)), kills)
+		arena_record["score"] = maxi(int(arena_record.get("score", 0)), score)
+		arena_records[arena_id] = arena_record
 	save()
 	return result
+
+
+static func get_arena_record(arena_id: String) -> Dictionary:
+	ensure()
+	if arena_id not in ARENA_IDS:
+		return {"time": 0.0, "kills": 0, "score": 0}
+	var record: Dictionary = arena_records.get(arena_id, {})
+	return {
+		"time": maxf(0.0, float(record.get("time", 0.0))),
+		"kills": maxi(0, int(record.get("kills", 0))),
+		"score": maxi(0, int(record.get("score", 0))),
+	}
+
+
+static func save_build_blueprint(upgrade_ids: Array[String]) -> bool:
+	ensure()
+	var safe_ids: Array[String] = []
+	for upgrade_id in upgrade_ids:
+		if upgrade_id in BUILD_UPGRADE_IDS and safe_ids.size() < MAX_BUILD_BLUEPRINT_SIZE:
+			safe_ids.append(upgrade_id)
+	if safe_ids.is_empty():
+		return false
+	build_blueprints[selected_build_slot] = safe_ids
+	use_build_blueprint = true
+	save()
+	return true
+
+
+static func get_selected_build_blueprint() -> Array[String]:
+	ensure()
+	var result: Array[String] = []
+	if selected_build_slot < 0 or selected_build_slot >= build_blueprints.size():
+		return result
+	var saved_ids = build_blueprints[selected_build_slot]
+	if saved_ids is Array:
+		for upgrade_id in saved_ids:
+			var safe_id := str(upgrade_id)
+			if safe_id in BUILD_UPGRADE_IDS and result.size() < MAX_BUILD_BLUEPRINT_SIZE:
+				result.append(safe_id)
+	return result
+
+
+static func cycle_build_blueprint_slot() -> void:
+	ensure()
+	selected_build_slot = (selected_build_slot + 1) % BUILD_BLUEPRINT_SLOTS
+	if get_selected_build_blueprint().is_empty():
+		use_build_blueprint = false
+	save()
+
+
+static func _normalize_build_ids(upgrade_ids: Array) -> Array[String]:
+	var result: Array[String] = []
+	for upgrade_id in upgrade_ids:
+		var safe_id := str(upgrade_id)
+		if safe_id in BUILD_UPGRADE_IDS and result.size() < MAX_BUILD_BLUEPRINT_SIZE:
+			result.append(safe_id)
+	return result
+
+
+static func _all_build_blueprints_empty() -> bool:
+	for build in build_blueprints:
+		if build is Array and not build.is_empty():
+			return false
+	return true
+
+
+static func toggle_build_blueprint() -> bool:
+	ensure()
+	if get_selected_build_blueprint().is_empty():
+		return false
+	use_build_blueprint = not use_build_blueprint
+	save()
+	return true
 
 
 static func fmt_time(time: float) -> String:
@@ -345,27 +543,124 @@ static func get_daily_challenge() -> Dictionary:
 		challenge_date = today
 		challenge_progress = 0
 		challenge_completed = false
+		_challenge_time_accum = 0.0
 		save()
+	var data := get_challenge_for_date(today)
 	return {
 		"date": today,
-		"target": 30,
-		"reward": 75,
-		"progress": mini(challenge_progress, 30),
+		"type": str(data.get("type", "kill")),
+		"target": int(data.get("target", 30)),
+		"reward": int(data.get("reward", 75)),
+		"progress": mini(challenge_progress, int(data.get("target", 30))),
 		"completed": challenge_completed,
 	}
 
 
+static func get_challenge_for_date(seed_value: int) -> Dictionary:
+	var count := DAILY_CHALLENGES.size()
+	if count <= 0:
+		return {"type": "kill", "target": 30, "reward": 75}
+	var index := ((seed_value % count) + count) % count
+	return DAILY_CHALLENGES[index].duplicate(true)
+
+
 static func register_challenge_kill() -> bool:
+	return _add_challenge_progress(1, "kill")
+
+
+static func register_challenge_boss() -> bool:
+	return _add_challenge_progress(1, "boss")
+
+
+static func register_challenge_coins(amount: int) -> bool:
+	return _add_challenge_progress(amount, "coins")
+
+
+static func register_challenge_time(delta: float) -> bool:
 	ensure()
 	var challenge := get_daily_challenge()
-	if bool(challenge["completed"]):
+	if str(challenge.get("type", "")) != "survive" or bool(challenge["completed"]):
+		_challenge_time_accum = 0.0
 		return false
-	challenge_progress += 1
-	if challenge_progress >= int(challenge["target"]):
-		challenge_progress = int(challenge["target"])
+	_challenge_time_accum += maxf(0.0, delta)
+	var whole := int(floor(_challenge_time_accum))
+	if whole <= 0:
+		return false
+	_challenge_time_accum -= float(whole)
+	return _add_challenge_progress(whole, "survive")
+
+
+static func _add_challenge_progress(amount: int, expected_type: String) -> bool:
+	if amount <= 0:
+		return false
+	ensure()
+	var challenge := get_daily_challenge()
+	if str(challenge.get("type", "")) != expected_type or bool(challenge["completed"]):
+		return false
+	var target := int(challenge.get("target", 1))
+	challenge_progress = mini(target, challenge_progress + amount)
+	if challenge_progress >= target:
 		challenge_completed = true
-		coins += int(challenge["reward"])
-		coins_earned += int(challenge["reward"])
+		coins += int(challenge.get("reward", 0))
+		coins_earned += int(challenge.get("reward", 0))
+		save()
+		return true
+	mark_dirty()
+	return false
+
+
+static func get_expedition() -> Dictionary:
+	ensure()
+	if expedition_completed or expedition_stage >= EXPEDITION_STAGES.size():
+		return {
+			"stage": EXPEDITION_STAGES.size(),
+			"total": EXPEDITION_STAGES.size(),
+			"type": "complete",
+			"target": 0,
+			"progress": 0,
+			"reward": 0,
+			"completed": true,
+		}
+	var data: Dictionary = EXPEDITION_STAGES[expedition_stage]
+	var target := int(data.get("target", 1))
+	return {
+		"stage": expedition_stage + 1,
+		"total": EXPEDITION_STAGES.size(),
+		"type": str(data.get("type", "kill")),
+		"target": target,
+		"progress": mini(expedition_progress, target),
+		"reward": int(data.get("reward", 0)),
+		"completed": false,
+	}
+
+
+static func register_expedition_kill() -> bool:
+	return _add_expedition_progress(1, "kill")
+
+
+static func register_expedition_coins(amount: int) -> bool:
+	return _add_expedition_progress(amount, "coins")
+
+
+static func register_expedition_boss() -> bool:
+	return _add_expedition_progress(1, "boss")
+
+
+static func _add_expedition_progress(amount: int, expected_type: String) -> bool:
+	if amount <= 0:
+		return false
+	ensure()
+	var expedition := get_expedition()
+	if str(expedition["type"]) != expected_type or bool(expedition["completed"]):
+		return false
+	var target := int(expedition["target"])
+	expedition_progress = mini(target, expedition_progress + amount)
+	if expedition_progress >= target:
+		coins += int(expedition["reward"])
+		coins_earned += int(expedition["reward"])
+		expedition_stage += 1
+		expedition_progress = 0
+		expedition_completed = expedition_stage >= EXPEDITION_STAGES.size()
 		save()
 		return true
 	mark_dirty()
@@ -462,8 +757,52 @@ static func check_achievements(context: Dictionary) -> Array[String]:
 	return unlocked
 
 
+static func _load_unlocked_classes(cfg: ConfigFile) -> void:
+	var saved: Variant = null
+	if cfg.has_section_key("meta", "unlocked_classes"):
+		saved = cfg.get_value("meta", "unlocked_classes")
+	unlocked_classes.clear()
+	if saved is Array:
+		unlocked_classes.append("scout")
+		for value in saved:
+			var id := str(value)
+			if id in CLASS_IDS and id not in unlocked_classes:
+				unlocked_classes.append(id)
+		return
+	# Старые сохранения не должны отбирать уже доступные классы.
+	if games > 0 or total_kills > 0:
+		for id in CLASS_IDS:
+			unlocked_classes.append(id)
+	else:
+		unlocked_classes.append("scout")
+
+
+static func is_class_unlocked(class_id: String) -> bool:
+	ensure()
+	return class_id in unlocked_classes
+
+
+static func get_class_unlock_cost(class_id: String) -> int:
+	return int(CLASS_UNLOCK_COSTS.get(class_id, 0))
+
+
+static func unlock_class(class_id: String) -> bool:
+	ensure()
+	if class_id not in CLASS_IDS or class_id in unlocked_classes:
+		return false
+	var cost := get_class_unlock_cost(class_id)
+	if cost <= 0 or coins < cost:
+		return false
+	coins -= cost
+	unlocked_classes.append(class_id)
+	save()
+	return true
+
+
 static func _normalize_class(value: String) -> String:
-	return value if value in CLASS_IDS else "scout"
+	if value in CLASS_IDS and value in unlocked_classes:
+		return value
+	return "scout"
 
 
 static func get_upgrade_level(id: String) -> int:

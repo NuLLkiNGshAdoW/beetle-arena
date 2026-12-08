@@ -12,6 +12,7 @@ const CLASSES: Array[Dictionary] = [
 		"fire_interval": 0.34,
 		"damage": 14,
 		"magnet_radius": 145.0,
+		"unlock_cost": 0,
 		"color": Color(0.28, 0.82, 0.95, 1.0)
 	},
 	{
@@ -25,6 +26,7 @@ const CLASSES: Array[Dictionary] = [
 		"fire_interval": 0.44,
 		"damage": 20,
 		"magnet_radius": 95.0,
+		"unlock_cost": 400,
 		"color": Color(0.92, 0.52, 0.24, 1.0)
 	},
 	{
@@ -38,6 +40,7 @@ const CLASSES: Array[Dictionary] = [
 		"fire_interval": 0.26,
 		"damage": 13,
 		"magnet_radius": 110.0,
+		"unlock_cost": 250,
 		"color": Color(0.45, 0.92, 0.42, 1.0)
 	}
 ]

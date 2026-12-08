@@ -5,6 +5,7 @@ signal split_requested(origin: Vector2, direction: Vector2, damage: int, speed: 
 signal expired(bullet_node: Node)
 
 const ARENA_SCRIPT = preload("res://scripts/arena.gd")
+const GameSprites = preload("res://scripts/game_sprites.gd")
 
 var velocity: Vector2 = Vector2.ZERO
 var speed: float = 680.0
@@ -15,15 +16,18 @@ var ricochet_range: float = 260.0
 var ricochet_damage_scale: float = 0.75
 var storm_volley: bool = false
 var heavy_lance: bool = false
+var homing_turn_rate: float = 0.0
 var pierce_damage_scale: float = 1.3
 var radius: float = 7.0
 var lifetime: float = 2.2
 
 var _hit_ids: Dictionary = {}
 var _shape: CollisionShape2D
+var _sprite: Texture2D
 var _spent: bool = false
 
 func _ready() -> void:
+	_sprite = GameSprites.get_sprite("player_bullet")
 	collision_layer = 4
 	collision_mask = 2
 	set_deferred("monitoring", true)
@@ -47,7 +51,8 @@ func configure(
 	search_radius: float = 260.0,
 	damage_mult: float = 0.75,
 	storm_volley_enabled: bool = false,
-	heavy_lance_enabled: bool = false
+	heavy_lance_enabled: bool = false,
+	homing_rate: float = 0.0
 ) -> void:
 	global_position = start_pos
 	var dir := direction.normalized()
@@ -62,6 +67,7 @@ func configure(
 	ricochet_damage_scale = clampf(damage_mult, 0.2, 1.0)
 	storm_volley = storm_volley_enabled
 	heavy_lance = heavy_lance_enabled
+	homing_turn_rate = maxf(0.0, homing_rate)
 	rotation = velocity.angle() + PI * 0.5
 	_hit_ids.clear()
 	lifetime = 2.2
@@ -79,6 +85,7 @@ func _process(delta: float) -> void:
 		_expire()
 		return
 
+	_steer_toward_target(delta)
 	global_position += velocity * delta
 	rotation = velocity.angle() + PI * 0.5
 
@@ -95,6 +102,39 @@ func _expire() -> void:
 	_spent = true
 	set_process(false)
 	expired.emit(self)
+
+
+func _steer_toward_target(delta: float) -> void:
+	if homing_turn_rate <= 0.0:
+		return
+	var target := _find_homing_target()
+	if target == null:
+		return
+	var to_target := target.global_position - global_position
+	if to_target.length_squared() <= 0.001:
+		return
+	var turn := velocity.normalized().angle_to(to_target.normalized())
+	var max_turn := homing_turn_rate * delta
+	velocity = velocity.rotated(clampf(turn, -max_turn, max_turn)).normalized() * speed
+
+
+func _find_homing_target() -> Node2D:
+	var best_target: Node2D = null
+	var best_distance_squared := 520.0 * 520.0
+	for node in get_tree().get_nodes_in_group("enemies"):
+		if not is_instance_valid(node) or not (node is Node2D):
+			continue
+		if _hit_ids.has(node.get_instance_id()):
+			continue
+		if node.has_method("is_dead") and node.is_dead():
+			continue
+		var target := node as Node2D
+		var distance_squared := global_position.distance_squared_to(target.global_position)
+		if distance_squared <= best_distance_squared:
+			best_distance_squared = distance_squared
+			best_target = target
+	return best_target
+
 
 func _on_body_entered(body: Node) -> void:
 	if _spent:
@@ -167,6 +207,14 @@ func _find_ricochet_target(exclude_body: Node) -> Node2D:
 	return best_target
 
 func _draw() -> void:
-	draw_circle(Vector2.ZERO, radius + 2.0, Color(0.25, 0.95, 1.0, 0.25))
-	draw_circle(Vector2.ZERO, radius, Color(0.65, 0.98, 1.0, 1.0))
-	draw_circle(Vector2(0.0, -radius * 0.35), radius * 0.45, Color(1.0, 1.0, 1.0, 0.95))
+	if _sprite != null:
+		var sprite_size := radius * 4.0
+		draw_texture_rect(
+			_sprite,
+			Rect2(Vector2(-sprite_size * 0.5, -sprite_size * 0.5), Vector2.ONE * sprite_size),
+			false
+		)
+	else:
+		draw_circle(Vector2.ZERO, radius + 2.0, Color(0.25, 0.95, 1.0, 0.25))
+		draw_circle(Vector2.ZERO, radius, Color(0.65, 0.98, 1.0, 1.0))
+		draw_circle(Vector2(0.0, -radius * 0.35), radius * 0.45, Color(1.0, 1.0, 1.0, 0.95))

@@ -4,6 +4,7 @@ signal hazard_expired(center_pos: Vector2)
 signal enemy_damaged(enemy_node: Node, damage: int, hit_pos: Vector2)
 
 const ARENA_SCRIPT = preload("res://scripts/arena.gd")
+const GameSprites = preload("res://scripts/game_sprites.gd")
 
 var hazard_type: String = "acid_pool" # "acid_pool" | "magnet_rift"
 var radius: float = 84.0
@@ -15,6 +16,7 @@ var pull_strength: float = 135.0
 var _tick_timer: float = 0.0
 var _pulse: float = 0.0
 var _shape: CollisionShape2D
+var _sprite: Texture2D
 
 func _ready() -> void:
 	collision_layer = 8
@@ -27,6 +29,7 @@ func _ready() -> void:
 	circle.radius = radius
 	_shape.shape = circle
 	add_child(_shape)
+	_refresh_sprite()
 
 func setup_random_position(player_pos: Vector2, zone_radius: float = 84.0, zone_duration: float = 7.5) -> void:
 	radius = zone_radius
@@ -35,6 +38,7 @@ func setup_random_position(player_pos: Vector2, zone_radius: float = 84.0, zone_
 		(_shape.shape as CircleShape2D).radius = radius
 
 	hazard_type = "magnet_rift" if randf() < 0.42 else "acid_pool"
+	_refresh_sprite()
 	damage_per_tick = 11 if hazard_type == "acid_pool" else 6
 	pull_strength = 165.0 if hazard_type == "magnet_rift" else 45.0
 
@@ -49,6 +53,12 @@ func setup_random_position(player_pos: Vector2, zone_radius: float = 84.0, zone_
 	global_position = chosen
 	_tick_timer = 0.25
 	queue_redraw()
+
+
+func _refresh_sprite() -> void:
+	var sprite_id := "hazard_rift" if hazard_type == "magnet_rift" else "hazard_acid"
+	_sprite = GameSprites.get_sprite(sprite_id)
+
 
 func _process(delta: float) -> void:
 	_pulse += delta * 5.0
@@ -95,3 +105,12 @@ func _draw() -> void:
 	draw_circle(Vector2.ZERO, radius, Color(base_col.r, base_col.g, base_col.b, (0.14 + alpha_boost) * fade_scale))
 	draw_arc(Vector2.ZERO, radius, 0.0, TAU, 36, Color(base_col.r, base_col.g, base_col.b, 0.72 * fade_scale), 2.5)
 	draw_arc(Vector2.ZERO, radius * 0.52, _pulse * 0.5, _pulse * 0.5 + TAU * 0.75, 24, Color(base_col.r, base_col.g, base_col.b, 0.45 * fade_scale), 2.0)
+	if _sprite != null:
+		var sprite_size := Vector2.ONE * radius * 0.88
+		var sprite_tint := Color(1.0, 1.0, 1.0, fade_scale)
+		draw_texture_rect(
+			_sprite,
+			Rect2(-sprite_size * 0.5, sprite_size),
+			false,
+			sprite_tint
+		)
